@@ -32,7 +32,7 @@ Take card payments for shop orders and credit packages through [Stripe Checkout]
    - `checkout.session.expired`
    - `charge.refunded`
 5. Copy the endpoint's signing secret (`whsec_…`) into Test webhook secret and save.
-6. Optional: set Name at checkout (default "Card (Stripe)") and Currencies (comma-separated codes; empty uses the billing currency).
+6. Optional: set Name at checkout (default "Card (Stripe)") and Currencies (comma-separated codes; empty uses the site's currency, or the fees currency on a classifieds site).
 
 To go live, add the Live secret key, add a second webhook endpoint in live mode with the same URL and events, paste its signing secret into Live webhook secret, then set Mode to Live.
 
@@ -40,7 +40,7 @@ Saved keys are never shown again. Leave a key box blank to keep it.
 
 ## How it works
 
-- Stripe shows at checkout once the secret key for the active mode is set and the billing currency is one Stripe takes.
+- Stripe shows at checkout once the secret key for the active mode is set and the site's currency (the fees currency on a classifieds site) is one Stripe takes.
 - When the buyer returns from Stripe, the plugin asks Stripe for the session and settles the order.
 - The webhook settles it too, for a buyer who closes the tab. Bank debits that clear later arrive this way.
 - If the site cannot record a payment, the event is queued and retried. If it still fails, the site's contact address gets an e-mail.

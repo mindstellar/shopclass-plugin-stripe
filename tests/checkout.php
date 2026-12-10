@@ -43,6 +43,13 @@ check('which leaves it unconfigured', !fake_gateway($http, $orders, array('billi
 pin('the configured list otherwise', array('EUR', 'USD'), fake_gateway($http, $orders, array('currencies' => array('EUR', 'USD')))->getSupportedCurrencies());
 pin('a list from settings keeps only codes Stripe takes', array('EUR', 'JPY'), \mindstellar\stripe\Config::parseCurrencies('eur, jpy, nope, EUR'));
 
+harness_section('empty list in a shop');
+
+// tests/config.php pins that a shop on site INR reads INR; here the gateway takes it.
+$gw = fake_gateway($http, $orders, array('billing' => 'INR'));
+pin('an empty list lists the site currency', array('INR'), $gw->getSupportedCurrencies());
+check('and Stripe is offered', $gw->isConfigured());
+
 harness_section('createCheckout');
 
 $order = $orders->add(9_990_000, 'USD');

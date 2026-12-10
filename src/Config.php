@@ -59,7 +59,7 @@ final class Config
             trim((string) self::value($mode . '_webhook_secret')),
             (string) self::value('name'),
             self::parseCurrencies((string) self::value('currencies')),
-            strtoupper((string) osc_billing_currency()),
+            self::currencyThatApplies(),
             self::siteId(),
             static fn (int $orderId): string => osc_route_url(Plugin::ROUTE_RETURN, array('order' => $orderId)),
             osc_billing_buy_url(),
@@ -68,6 +68,20 @@ final class Config
                 ? osc_admin_is_browsing()
                 : (function_exists('osc_is_admin_user_logged_in') && (bool) osc_is_admin_user_logged_in())
         );
+    }
+
+    /**
+     * The currency that applies: a shop has one currency, the site's. Core 7.2 returns it from
+     * osc_billing_currency(); older cores need it read here.
+     *
+     * @return string
+     */
+    public static function currencyThatApplies(): string
+    {
+        $shop = function_exists('osc_is_shop_mode') && osc_is_shop_mode();
+        $site = (string) osc_currency();
+
+        return strtoupper($shop && $site !== '' ? $site : (string) osc_billing_currency());
     }
 
     /**

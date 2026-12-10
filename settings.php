@@ -111,7 +111,7 @@ return array(
                     'name'        => 'currencies',
                     'label'       => __('Currencies', 'stripe'),
                     'placeholder' => 'USD, EUR',
-                    'help'        => __('Comma-separated codes. Leave empty to use the billing currency.', 'stripe'),
+                    'help'        => __('Comma-separated codes. Leave empty to use the site\'s currency (the fees currency on a classifieds site).', 'stripe'),
                     'sanitize'    => static function ($value) {
                         $codes = array_filter(array_map('trim', explode(',', strtoupper((string) $value))));
 

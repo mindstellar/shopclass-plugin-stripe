@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.12
+
+### Changed
+- An empty currency list uses the site's currency in a shop, on Shopclass 7.0 and 7.1 as well.
+
 ## 0.1.11
 
 ### Changed

@@ -37,7 +37,7 @@ msgid "Checkout"
 msgstr ""
 
 #: settings.php:114
-msgid "Comma-separated codes. Leave empty to use the billing currency."
+msgid "Comma-separated codes. Leave empty to use the site's currency (the fees currency on a classifieds site)."
 msgstr ""
 
 #: settings.php:112

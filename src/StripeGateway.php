@@ -95,7 +95,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway
     }
 
     /**
-     * The currencies listed in settings, or the billing currency when none are.
+     * The currencies listed in settings, or the site's currency (a classifieds site's fees currency) when none are.
      *
      * @return string[]
      */
