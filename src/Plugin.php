@@ -124,32 +124,40 @@ final class Plugin
      */
     public static function returnPage(): void
     {
-        if (!osc_is_web_user_logged_in()) {
-            osc_redirect_to(osc_user_login_url());
-        }
-
-        $status = self::settleReturn(
-            self::register(),
-            new CoreOrderStore(),
-            Params::getParamInt('order'),
-            (int) osc_logged_user_id(),
-            Params::getParamString('session_id')
-        );
-        if (!osc_billing_enabled()) {
-            osc_redirect_to(osc_base_url());
-        }
-        $orderId = Params::getParamInt('order');
-        osc_redirect_to($status !== '' && function_exists('osc_billing_order_return_url') ? osc_billing_order_return_url($orderId) : osc_billing_orders_url());
+        osc_redirect_to(self::returnTarget(self::register(), new CoreOrderStore(), Params::getParamInt('order'), Params::getParamString('session_id')));
     }
 
     /**
-     * The return page's work: check the buyer owns the order, settle it, flash where it stands.
+     * The return page's answer: settle the order when the visitor may see it, then where to send them.
+     *
+     * @param StripeGateway|null $gateway   Null while billing is off
+     * @param OrderStore         $orders
+     * @param int                $orderId
+     * @param string             $sessionId From the URL
+     *
+     * @return string
+     */
+    public static function returnTarget(?StripeGateway $gateway, OrderStore $orders, int $orderId, string $sessionId): string
+    {
+        if (self::mustSignIn()) {
+            return osc_user_login_url();
+        }
+        $status = self::settleReturn($gateway, $orders, $orderId, (int) osc_logged_user_id(), $sessionId);
+        if (!osc_billing_enabled()) {
+            return osc_base_url();
+        }
+
+        return $status !== '' && function_exists('osc_billing_order_return_url') ? osc_billing_order_return_url($orderId) : osc_billing_orders_url();
+    }
+
+    /**
+     * The return page's work: check the visitor may see the order, settle it, flash where it stands.
      * Stripe is asked only for a pending order whose stored session is the one in the URL.
      *
      * @param StripeGateway|null $gateway   Null while billing is off
      * @param OrderStore         $orders
      * @param int                $orderId
-     * @param int                $userId    The signed-in buyer
+     * @param int                $userId    The signed-in buyer, 0 for none
      * @param string             $sessionId From the URL
      *
      * @return string the order's status afterwards, or '' when it was refused
@@ -159,7 +167,7 @@ final class Plugin
         $order = $orders->find($orderId);
         if ($gateway === null
             || $order === null
-            || $order->getUserId() !== $userId
+            || !self::canView($order, $userId)
             || $order->getGateway() !== StripeGateway::ID
         ) {
             osc_add_flash_error_message(__('That order is not available.', 'stripe'));
@@ -183,6 +191,65 @@ final class Plugin
         self::flashOutcome($order->getId(), $before, $after, method_exists($order, 'isGoods') && $order->isGoods());
 
         return $after;
+    }
+
+    /**
+     * Whether the visitor may see the order. Shopclass 7.2 also lets in the holder of a guest order's
+     * key; older cores only the signed-in owner.
+     *
+     * @param Order $order
+     * @param int   $userId The signed-in user, 0 for none
+     *
+     * @return bool
+     */
+    public static function canView(Order $order, int $userId): bool
+    {
+        return function_exists('osc_billing_can_view_order')
+            ? osc_billing_can_view_order($order->getId())
+            : $userId > 0 && $order->getUserId() === $userId;
+    }
+
+    /**
+     * Whether to send the visitor to sign in first: not signed in and holding no order key.
+     *
+     * @return bool
+     */
+    private static function mustSignIn(): bool
+    {
+        return !osc_is_web_user_logged_in()
+            && (!function_exists('osc_billing_can_view_order') || Params::getParamString('key') === '');
+    }
+
+    /**
+     * The URL with a guest order's key added, so the buyer can come back to it without a sign-in.
+     * Unchanged for an account order and on cores before Shopclass 7.2.
+     *
+     * @param string $url
+     * @param int    $orderId
+     *
+     * @return string
+     */
+    public static function withKey(string $url, int $orderId): string
+    {
+        $key = function_exists('osc_billing_order_key') ? osc_billing_order_key($orderId) : '';
+
+        return $key === '' ? $url : $url . (str_contains($url, '?') ? '&' : '?') . 'key=' . rawurlencode($key);
+    }
+
+    /**
+     * The e-mail the buyer gave at checkout, else their account's.
+     *
+     * @param Order      $order
+     * @param OrderStore $orders
+     *
+     * @return string|null
+     */
+    public static function buyerEmail(Order $order, OrderStore $orders): ?string
+    {
+        $buyer = $order->meta('_buyer');
+        $email = is_array($buyer) ? trim((string) ($buyer['email'] ?? '')) : '';
+
+        return $email !== '' ? $email : $orders->buyerEmail($order->getUserId());
     }
 
     /**

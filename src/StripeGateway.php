@@ -25,7 +25,7 @@ use Throwable;
  * Stripe Checkout as a Shopclass payment gateway. Orders settle only from signed webhooks or
  * data fetched from Stripe, always through Billing::handleCallback() so core's checks apply.
  */
-final class StripeGateway implements Refunds, DashboardLinkGateway
+final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
 {
     /** Gateway id stored on every order. */
     public const ID = 'stripe';
@@ -156,7 +156,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway
         }
 
         $meta   = array('order_id' => (string) $order->getId(), 'site' => $this->config->siteId);
-        $return = ($this->config->returnUrl)($order->getId());
+        $return = Plugin::withKey(($this->config->returnUrl)($order->getId()), $order->getId());
         $params = array(
             'mode'                => 'payment',
             'line_items'          => array(array(
@@ -174,9 +174,9 @@ final class StripeGateway implements Refunds, DashboardLinkGateway
             'payment_intent_data' => array('metadata' => $meta),
             // Stripe fills in {CHECKOUT_SESSION_ID} itself, so it must not be URL-encoded.
             'success_url'         => $return . (str_contains($return, '?') ? '&' : '?') . 'session_id={CHECKOUT_SESSION_ID}',
-            'cancel_url'          => $this->config->cancelUrl,
+            'cancel_url'          => $this->cancelUrlFor($order),
         );
-        $email = $this->orders->buyerEmail($order->getUserId());
+        $email = Plugin::buyerEmail($order, $this->orders);
         if ($email !== null) {
             $params['customer_email'] = $email;
         }
@@ -798,7 +798,24 @@ final class StripeGateway implements Refunds, DashboardLinkGateway
             osc_add_flash_error_message(__('Card payment could not be started. Please try again later.', 'stripe'));
         }
 
-        return CheckoutIntent::redirect($this->config->cancelUrl);
+        return CheckoutIntent::redirect($this->cancelUrlFor($order));
+    }
+
+    /**
+     * Where a buyer who backs out goes. A guest has no sign-in to come back to, so a guest order
+     * this request may hand the key of goes to its own page with that key; Shopclass 7.2 and later.
+     *
+     * @param Order $order
+     *
+     * @return string
+     */
+    private function cancelUrlFor(Order $order): string
+    {
+        if ($order->getUserId() === 0 && function_exists('osc_billing_order_key') && osc_billing_order_key($order->getId()) !== '') {
+            return osc_billing_order_return_url($order->getId());
+        }
+
+        return $this->config->cancelUrl;
     }
 
     /**

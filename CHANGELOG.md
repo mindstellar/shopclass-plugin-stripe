@@ -2,6 +2,9 @@
 
 ## 0.1.12
 
+### New
+- Guests can pay, on Shopclass 7.2 and later.
+
 ### Changed
 - An empty currency list uses the site's currency in a shop, on Shopclass 7.0 and 7.1 as well.
 

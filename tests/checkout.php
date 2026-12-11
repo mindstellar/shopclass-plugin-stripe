@@ -83,6 +83,11 @@ if (method_exists($goods, 'isGoods')) {
     pin('a goods order is named by its label', 'Linen tee × 2 and 1 more', $http->lastParams()['line_items'][0]['price_data']['product_data']['name']);
 }
 
+$given = $orders->add(9_990_000, 'USD', null, Order::STATUS_PENDING, 'stripe', '2026-01-01 00:00:00', array('_buyer' => array('email' => 'given@example.test', 'name' => 'Gail')));
+$http->on('POST', 'checkout/sessions', 200, session($given));
+$gateway->createCheckout($given);
+pin('the e-mail given at checkout goes before the account\'s', 'given@example.test', $http->lastParams()['customer_email'] ?? null);
+
 $jpy = $orders->add(1_000_000_000, 'JPY');
 $http->on('POST', 'checkout/sessions', 200, session($jpy));
 $gateway->createCheckout($jpy);
