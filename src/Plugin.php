@@ -144,7 +144,7 @@ final class Plugin
         }
         $status = self::settleReturn($gateway, $orders, $orderId, (int) osc_logged_user_id(), $sessionId);
         if (!osc_billing_enabled()) {
-            return osc_base_url();
+            return self::homeUrl();
         }
 
         return $status !== '' && function_exists('osc_billing_order_return_url') ? osc_billing_order_return_url($orderId) : osc_billing_orders_url();
@@ -371,5 +371,10 @@ final class Plugin
             . osc_esc_html(__('Stripe is in test mode: no real money is taken. Switch to live mode before the site takes payments.', 'stripe'))
             . ' <a href="' . osc_esc_html(osc_settings_page_url(self::PAGE)) . '">'
             . osc_esc_html(__('Stripe settings', 'stripe')) . '</a></div>';
+    }
+
+    private static function homeUrl(): string
+    {
+        return function_exists('osc_home_url') ? osc_home_url() : osc_base_url();
     }
 }
