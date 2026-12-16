@@ -1,12 +1,13 @@
 # Changelog
 
-## 0.1.12
-
-### New
-- Guests can pay, on Shopclass 7.2 and later.
+## 0.2.0
 
 ### Changed
-- An empty currency list uses the site's currency in a shop, on Shopclass 7.0 and 7.1 as well.
+- Links and forms keep the visitor's language on Shopclass 7.3 and later.
+- An empty currency list uses the shop currency on Shopclass 7.0 and 7.1 as well.
+
+### New
+- Guests can pay and reopen their order by link on Shopclass 7.2 or later.
 
 ## 0.1.11
 
