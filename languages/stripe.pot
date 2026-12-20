@@ -8,7 +8,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Language: \n"
 
-#: src/StripeGateway.php:970
+#: src/StripeGateway.php:1119
 msgid "%d credits"
 msgstr ""
 
@@ -40,7 +40,7 @@ msgstr ""
 msgid "Card (Stripe)"
 msgstr ""
 
-#: src/StripeGateway.php:934
+#: src/StripeGateway.php:1083
 msgid "Card payment could not be started. Please try again later."
 msgstr ""
 

@@ -277,6 +277,30 @@ $webhook(event('charge.refunded', array('payment_intent' => 'pi_test_' . $back->
 pin('a refund made in the Stripe dashboard is recorded too', Order::STATUS_REFUNDED, $status($back));
 pin('and takes its credits back', 100, Wallet::balance($buyer));
 
+harness_section('Stripe Tax');
+
+$taxed = $newOrder();
+$taxedSession = session($taxed, array(
+    'metadata'        => array('order_id' => (string) $taxed->getId(), 'site' => SITE, 'tax' => 'exclusive'),
+    'amount_subtotal' => 999,
+    'amount_total'    => 1199,
+    'total_details'   => array('amount_discount' => 0, 'amount_shipping' => 0, 'amount_tax' => 200),
+    'payment_intent'  => 'pi_test_taxed',
+));
+$before = Wallet::balance($buyer);
+$tampered = array('amount_total' => 999) + $taxedSession;
+$webhook(event('checkout.session.completed', $tampered, false, 'evt_tax_bad'));
+pin('a taxed session whose total is only the net is refused', array(Order::STATUS_PENDING, $before), array($status($taxed), Wallet::balance($buyer)));
+$webhook(event('checkout.session.completed', $taxedSession, false, 'evt_tax'));
+pin('net plus tax settles the order at its own amount', array(Order::STATUS_PAID, $before + 100), array($status($taxed), Wallet::balance($buyer)));
+$stored = $orders::find($taxed->getId());
+pin('the tax is noted on the order', array('9.99 USD', '2.00 USD', '11.99 USD', 1199), array($stored->meta('vat_net'), $stored->meta('vat_amount'), $stored->meta('vat_total'), $stored->meta(StripeGateway::META_TOTAL)));
+$webhook(event('charge.refunded', array(
+    'id' => 'ch_tax', 'object' => 'charge', 'amount' => 1199, 'amount_refunded' => 1199, 'currency' => 'usd',
+    'refunded' => true, 'payment_intent' => 'pi_test_taxed', 'metadata' => array(),
+), false, 'evt_tax_refund'));
+pin('a full refund of the gross refunds it', array(Order::STATUS_REFUNDED, $before), array($status($taxed), Wallet::balance($buyer)));
+
 harness_section('the Stripe customer of a returning buyer');
 
 $noted = static function (bool $live, string $customer) use ($newOrder, $store): Order {
