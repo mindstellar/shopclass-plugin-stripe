@@ -96,7 +96,9 @@ $guests = new MemoryOrders();
 $guests->add(9_990_000, 'USD', 'pi_g1', Order::STATUS_PAID, 'stripe', '2026-01-01 00:00:00', array('_buyer' => array('email' => 'guest@example.test'), StripeGateway::META_CUSTOMER => 'cus_guest', StripeGateway::META_LIVEMODE => false), 0);
 $guests->add(9_990_000, 'USD', 'pi_g2', Order::STATUS_PAID, 'stripe', '2026-01-01 00:00:00', array('_buyer' => array('email' => 'other@example.test'), StripeGateway::META_CUSTOMER => 'cus_guest2', StripeGateway::META_LIVEMODE => false), 0);
 $again = $guests->add(9_990_000, 'USD', null, Order::STATUS_PENDING, 'stripe', '2026-01-02 00:00:00', array('_buyer' => array('email' => 'guest@example.test')), 0);
-pin('a guest pays as the customer of the last guest order with the same e-mail', 'cus_guest', $checkout(array('tax' => true), $guests, $again)['customer'] ?? null);
+$guestParams = $checkout(array('tax' => true), $guests, $again);
+pin('a guest with an e-mail an earlier guest used gets no saved customer', null, $guestParams['customer'] ?? null);
+pin('so Stripe makes a new one', 'always', $guestParams['customer_creation'] ?? null);
 
 $throwing = new class () implements \mindstellar\stripe\OrderStore {
     public MemoryOrders $inner;
@@ -134,7 +136,7 @@ $throwing = new class () implements \mindstellar\stripe\OrderStore {
     {
         return 'buyer@example.test';
     }
-    public function lastCustomer(Order $order, ?string $email, bool $live): ?string
+    public function lastCustomer(Order $order, bool $live): ?string
     {
         throw new RuntimeException('database is down');
     }
@@ -186,7 +188,7 @@ $order  = $orders->add(9_990_000, 'USD', 'cs_test_abc1');
 $http->on('GET', 'checkout/sessions/cs_test_abc1', 200, session($order, array('customer' => 'cus_new')));
 $gw->processSession('cs_test_abc1', 1);
 pin('a paid session stores its customer', 'cus_new', $orders->find(1)->meta(StripeGateway::META_CUSTOMER));
-pin('which the next checkout finds', 'cus_new', $orders->lastCustomer($orders->add(), null, false));
+pin('which the next checkout finds', 'cus_new', $orders->lastCustomer($orders->add(), false));
 $plain = $orders->add(9_990_000, 'USD', 'cs_test_abc3');
 $http->on('GET', 'checkout/sessions/cs_test_abc3', 200, session($plain));
 $gw->processSession('cs_test_abc3', 3);

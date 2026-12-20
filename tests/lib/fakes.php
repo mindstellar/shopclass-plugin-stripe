@@ -147,14 +147,14 @@ final class MemoryOrders implements OrderStore
         return $this->emails[$userId] ?? null;
     }
 
-    /** As CoreOrderStore: the account's orders, or a guest's by the e-mail given at checkout, newest first. */
-    public function lastCustomer(Order $order, ?string $email, bool $live): ?string
+    /** As CoreOrderStore: the account's orders, newest first; a guest gets none. */
+    public function lastCustomer(Order $order, bool $live): ?string
     {
+        if ($order->getUserId() <= 0) {
+            return null;
+        }
         foreach (array_reverse($this->orders) as $o) {
-            $buyer = $o->meta('_buyer');
-            $same  = $order->getUserId() > 0
-                ? $o->getUserId() === $order->getUserId()
-                : $o->getUserId() === 0 && $email !== null && is_array($buyer) && ($buyer['email'] ?? null) === $email;
+            $same     = $o->getUserId() === $order->getUserId();
             $customer = $same && $o->getGateway() === 'stripe' ? StripeGateway::savedCustomer($o, $live) : null;
             if ($customer !== null) {
                 return $customer;

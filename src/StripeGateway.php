@@ -187,7 +187,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             'cancel_url'          => $this->cancelUrlFor($order),
         );
         $email    = Plugin::buyerEmail($order, $this->orders);
-        $customer = $this->usesCustomers() ? $this->customerFor($order, $email) : null;
+        $customer = $this->usesCustomers() ? $this->customerFor($order) : null;
         if ($customer !== null) {
             // Stripe refuses customer_email next to customer; the customer has one.
             $params['customer']        = $customer;
@@ -259,15 +259,14 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     /**
      * The buyer's saved Stripe customer. A failed lookup only means a new customer.
      *
-     * @param Order       $order
-     * @param string|null $email
+     * @param Order $order
      *
      * @return string|null
      */
-    private function customerFor(Order $order, ?string $email): ?string
+    private function customerFor(Order $order): ?string
     {
         try {
-            return $this->orders->lastCustomer($order, $email, $this->config->live());
+            return $this->orders->lastCustomer($order, $this->config->live());
         } catch (Throwable $e) {
             error_log('Stripe: could not look up the customer for order #' . $order->getId() . ': ' . self::short($e->getMessage()));
 

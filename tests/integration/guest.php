@@ -132,9 +132,7 @@ if (!$guests) {
     $store->setMeta($paid->getId(), StripeGateway::META_LIVEMODE, false);
     $store->setMeta($paid->getId(), StripeGateway::META_CUSTOMER, 'cus_guest_int');
     $next = $goods(0);
-    pin('the last guest order with the same e-mail gives its customer', 'cus_guest_int', $store->lastCustomer($next, 'Gail@example.test', false));
-    pin('another e-mail gets none', null, $store->lastCustomer($next, 'someone@example.test', false));
-    pin('an account order never takes a guest\'s customer', null, $store->lastCustomer($goods($ann), 'Gail@example.test', false));
+    pin('a guest never reuses a saved customer, even with the same e-mail', null, $store->lastCustomer($next, false));
 }
 
 harness_section('an account order');

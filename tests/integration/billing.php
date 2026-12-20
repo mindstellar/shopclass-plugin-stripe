@@ -314,10 +314,10 @@ $noted(false, 'cus_int_old');
 $noted(false, 'cus_int_new');
 $noted(true, 'cus_int_live');
 $next = $newOrder();
-pin('the newest order paid in test mode gives its customer', 'cus_int_new', $store->lastCustomer($next, 'buyer@example.test', false));
-pin('in live mode the live one', 'cus_int_live', $store->lastCustomer($next, 'buyer@example.test', true));
+pin('the newest order paid in test mode gives its customer', 'cus_int_new', $store->lastCustomer($next, false));
+pin('in live mode the live one', 'cus_int_live', $store->lastCustomer($next, true));
 $stranger = $orders::create(seed_user($admin, 'stranger', 'stranger@example.test'), StripeGateway::ID, 9_990_000, 'USD', 100);
-pin('another buyer gets none', null, $store->lastCustomer($stranger, 'buyer@example.test', false));
+pin('another buyer gets none', null, $store->lastCustomer($stranger, false));
 
 pin('nothing needed the queue', array(), $queued);
 

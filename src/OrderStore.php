@@ -57,8 +57,8 @@ interface OrderStore
     public function buyerEmail(int $userId): ?string;
 
     /**
-     * The Stripe customer saved on the buyer's newest Stripe order paid in this mode: the same
-     * account, or for a guest order ($order has no user) the same e-mail.
+     * The Stripe customer saved on the account's newest Stripe order paid in this mode. A guest
+     * gets none: anyone can type an e-mail, and reuse would show that customer's saved details.
      */
-    public function lastCustomer(Order $order, ?string $email, bool $live): ?string;
+    public function lastCustomer(Order $order, bool $live): ?string;
 }

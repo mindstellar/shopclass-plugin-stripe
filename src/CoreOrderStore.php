@@ -75,29 +75,16 @@ final class CoreOrderStore implements OrderStore
     /** How many of the buyer's newest orders lastCustomer() reads. */
     private const CUSTOMER_LOOKBACK = 20;
 
-    public function lastCustomer(Order $order, ?string $email, bool $live): ?string
+    public function lastCustomer(Order $order, bool $live): ?string
     {
-        $table = DB_TABLE_PREFIX . 't_billing_order';
-        $limit = self::CUSTOMER_LOOKBACK;
-        if ($order->getUserId() > 0) {
-            // Read through idx_user_status, as core's forUser() does.
-            $rows = osc_db_select(
-                'SELECT * FROM ' . $table . ' IGNORE INDEX FOR ORDER BY (PRIMARY) WHERE fk_i_user_id = ? AND s_gateway = ? ORDER BY pk_i_id DESC LIMIT ' . $limit,
-                array($order->getUserId(), StripeGateway::ID)
-            );
-        } else {
-            // Guest orders are listed by e-mail from Shopclass 7.2; there are none before it.
-            $ids = $email !== null && class_exists('mindstellar\\billing\\GuestOrders')
-                ? array_slice(\mindstellar\billing\GuestOrders::idsFor($email), 0, $limit)
-                : array();
-            if ($ids === array()) {
-                return null;
-            }
-            $rows = osc_db_select(
-                'SELECT * FROM ' . $table . ' WHERE pk_i_id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ') AND fk_i_user_id = 0 AND s_gateway = ? ORDER BY pk_i_id DESC',
-                array_merge($ids, array(StripeGateway::ID))
-            );
+        if ($order->getUserId() <= 0) {
+            return null;
         }
+        // Read through idx_user_status, as core's forUser() does.
+        $rows = osc_db_select(
+            'SELECT * FROM ' . DB_TABLE_PREFIX . 't_billing_order IGNORE INDEX FOR ORDER BY (PRIMARY) WHERE fk_i_user_id = ? AND s_gateway = ? ORDER BY pk_i_id DESC LIMIT ' . self::CUSTOMER_LOOKBACK,
+            array($order->getUserId(), StripeGateway::ID)
+        );
 
         foreach ($rows as $row) {
             $customer = StripeGateway::savedCustomer(Order::fromRow($row), $live);
