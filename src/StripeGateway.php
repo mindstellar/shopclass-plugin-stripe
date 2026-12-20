@@ -46,18 +46,18 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     public const META_TOTAL = 'stripe_amount_total';
 
     /** Order meta keys for the net, tax and total as text for the admin, such as "11.99 USD". */
-    public const META_VAT_NET    = 'vat_net';
-    public const META_VAT_AMOUNT = 'vat_amount';
-    public const META_VAT_TOTAL  = 'vat_total';
+    public const META_VAT_NET    = 'stripe_vat_net';
+    public const META_VAT_AMOUNT = 'stripe_vat_amount';
+    public const META_VAT_TOTAL  = 'stripe_vat_total';
 
     /** Order meta key for the business name the buyer gave at checkout. */
-    public const META_COMPANY = 'company';
+    public const META_COMPANY = 'stripe_company';
 
     /** Order meta key for the buyer's tax IDs, such as "eu_vat EE123456789". */
-    public const META_VAT_ID = 'vat_id';
+    public const META_VAT_ID = 'stripe_vat_id';
 
     /** Order meta key for Stripe's check of that tax ID: pending, verified, unverified or unavailable. */
-    public const META_VAT_STATUS = 'vat_id_status';
+    public const META_VAT_STATUS = 'stripe_vat_id_status';
 
     /** The check results Stripe reports for a tax ID. */
     public const VAT_STATUSES = array('pending', 'verified', 'unverified', 'unavailable');

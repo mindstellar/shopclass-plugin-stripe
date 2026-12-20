@@ -33,7 +33,7 @@ $taxId = static fn (string $status, string $customer = 'cus_a', string $value = 
 $buyer = array('customer' => 'cus_a', 'customer_details' => array('business_name' => 'Acme GmbH', 'tax_ids' => array(array('type' => 'eu_vat', 'value' => 'DE123456789'))));
 $status = static fn (Order $order) => $orders->find($order->getId())->meta(StripeGateway::META_VAT_STATUS);
 
-pin('the status meta key', 'vat_id_status', StripeGateway::META_VAT_STATUS);
+pin('the status meta key', 'stripe_vat_id_status', StripeGateway::META_VAT_STATUS);
 check('the event is one the admin selects', in_array('customer.tax_id.updated', StripeGateway::EVENTS, true));
 
 harness_section('the check is noted when the order is paid');

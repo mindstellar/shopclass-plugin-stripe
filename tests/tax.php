@@ -39,7 +39,7 @@ $taxed = static function (Order $order, string $behavior, int $tax, int $total, 
     ));
 };
 
-pin('the order meta keys stay the ones already stored on orders', array('stripe_amount_subtotal', 'stripe_amount_tax', 'stripe_amount_total', 'vat_net', 'vat_amount', 'vat_total', 'company', 'vat_id'), array(
+pin('the order meta keys start with stripe_, so core does not list them a second time', array('stripe_amount_subtotal', 'stripe_amount_tax', 'stripe_amount_total', 'stripe_vat_net', 'stripe_vat_amount', 'stripe_vat_total', 'stripe_company', 'stripe_vat_id'), array(
     StripeGateway::META_SUBTOTAL, StripeGateway::META_TAX, StripeGateway::META_TOTAL, StripeGateway::META_VAT_NET,
     StripeGateway::META_VAT_AMOUNT, StripeGateway::META_VAT_TOTAL, StripeGateway::META_COMPANY, StripeGateway::META_VAT_ID,
 ));
