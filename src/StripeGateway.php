@@ -750,7 +750,8 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         $currency = strtoupper((string) ($session['currency'] ?? ''));
         $intent   = self::id($session['payment_intent'] ?? null);
         $taxed    = self::taxed($session);
-        if ($taxed && !self::taxAddsUp($order, $session)) {
+        $net      = self::sessionNet($order, $session);
+        if ($taxed && $net === null) {
             error_log('Stripe: session ' . (string) $session['id'] . ' for order #' . $order->getId() . ' has tax figures that do not add up to the order; not settled.');
 
             return CallbackResult::ignored('tax figures do not add up to the order');
@@ -772,7 +773,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         $paid = CallbackResult::paid(
             $order->getId(),
             $intent ?? (string) $session['id'],
-            Money::toMicros($taxed ? (int) $session['amount_subtotal'] : (int) ($session['amount_total'] ?? -1), $currency),
+            Money::toMicros($net ?? -1, $currency),
             $currency
         );
 
@@ -856,6 +857,25 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     private static function taxed(array $session): bool
     {
         return isset($session['metadata']['tax']) || ($session['total_details']['amount_tax'] ?? 0) !== 0;
+    }
+
+    /**
+     * Stripe's net for a session in minor units: a taxed session's subtotal once its figures fit the
+     * order, else its total. Null when that is not an integer, or a taxed session does not fit.
+     *
+     * @param Order               $order
+     * @param array<string,mixed> $session
+     *
+     * @return int|null
+     */
+    private static function sessionNet(Order $order, array $session): ?int
+    {
+        if (self::taxed($session)) {
+            return self::taxAddsUp($order, $session) ? $session['amount_subtotal'] : null;
+        }
+        $total = $session['amount_total'] ?? null;
+
+        return is_int($total) ? $total : null;
     }
 
     /**
@@ -1002,9 +1022,8 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
      */
     private function sessionFailed(array $session, string $reason): CallbackResult
     {
-        // The net: with tax on top, the total is more than the order.
         $order = $this->sessionOrder($session, null);
-        if ($order === null || !self::sameAmount($order, $session['amount_subtotal'] ?? $session['amount_total'] ?? null, $session['currency'] ?? null)) {
+        if ($order === null || !self::sameAmount($order, self::sessionNet($order, $session), $session['currency'] ?? null)) {
             return CallbackResult::ignored('not an order of this site');
         }
 
@@ -1036,7 +1055,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         // A taxed charge is the gross, which the order noted when it was paid.
         $amount   = $charge['amount'] ?? null;
         $currency = $charge['currency'] ?? null;
-        if ($order === null || !(self::sameAmount($order, $amount, $currency) || self::sameGross($order, $amount, $currency))) {
+        if ($order === null || !($order->meta(self::META_TOTAL) !== null ? self::sameGross($order, $amount, $currency) : self::sameAmount($order, $amount, $currency))) {
             return CallbackResult::ignored('not an order of this site');
         }
 
@@ -1117,6 +1136,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
      */
     private static function sameGross(Order $order, $minor, $currency): bool
     {
+        // META_TOTAL is only noted from this order's own session, once its tax figures fit the order.
         return is_int($minor)
             && is_string($currency)
             && strtoupper($currency) === strtoupper($order->getCurrency())

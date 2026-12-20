@@ -134,6 +134,9 @@ pin('so does a failed payment', CallbackResult::OUTCOME_FAILED, $r->getOutcome()
 $order = $orders->add(9_990_000, 'USD', 'cs_test_g');
 $r     = $decide(event('checkout.session.expired', $taxed($order, 'exclusive', 200, 1199, array('status' => 'expired', 'payment_status' => 'unpaid', 'amount_subtotal' => 900))));
 pin('one for another net is refused', CallbackResult::OUTCOME_IGNORED, $r->getOutcome());
+$order = $orders->add(9_990_000, 'USD', 'cs_test_h');
+$r     = $decide(event('checkout.session.expired', $taxed($order, 'exclusive', 200, 1300, array('status' => 'expired', 'payment_status' => 'unpaid'))));
+pin('so is one whose tax does not add up, as for a payment', CallbackResult::OUTCOME_IGNORED, $r->getOutcome());
 
 harness_section('a refund of the gross');
 
@@ -142,6 +145,7 @@ $charge = array('id' => 'ch_t', 'object' => 'charge', 'amount' => 1199, 'amount_
 $r      = $decide(event('charge.refunded', $charge));
 pin('a full refund of net plus tax refunds the order', array(CallbackResult::OUTCOME_REFUNDED, $paid->getId()), array($r->getOutcome(), $r->getOrderId()));
 pin('one of another amount is refused', CallbackResult::OUTCOME_IGNORED, $decide(event('charge.refunded', array('amount' => 1100, 'amount_refunded' => 1100) + $charge))->getOutcome());
+pin('the net alone does not refund a taxed order', CallbackResult::OUTCOME_IGNORED, $decide(event('charge.refunded', array('amount' => 999, 'amount_refunded' => 999) + $charge))->getOutcome());
 pin('a part refund changes nothing', 'partial refund', $decide(event('charge.refunded', array('refunded' => false, 'amount_refunded' => 999) + $charge))->getMessage());
 $untaxed = $orders->add(9_990_000, 'USD', 'pi_test_untaxed', Order::STATUS_PAID);
 pin('a gross on an order that noted no tax is refused', CallbackResult::OUTCOME_IGNORED, $decide(event('charge.refunded', array('payment_intent' => 'pi_test_untaxed', 'metadata' => array('order_id' => (string) $untaxed->getId(), 'site' => SITE)) + $charge))->getOutcome());
