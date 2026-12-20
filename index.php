@@ -69,6 +69,9 @@ if (defined(PaymentGatewayRegistry::class . '::HOOK')) {
     osc_add_hook('init_billing_non_secure', array(Plugin::class, 'register'));
 }
 
+// The buyer's company, VAT number and tax on the admin order page; Shopclass 7.2 and later ask for them.
+osc_add_filter('admin_billing_order_details', array(Plugin::class, 'orderDetails'));
+
 // The buyer comes back here from Stripe Checkout.
 osc_add_route_hook(Plugin::ROUTE_RETURN, 'stripe/return/([0-9]+)', 'stripe/return/{order}');
 osc_add_hook(Plugin::ROUTE_RETURN, array(Plugin::class, 'returnPage'));
