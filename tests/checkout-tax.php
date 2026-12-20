@@ -194,4 +194,19 @@ $http->on('GET', 'checkout/sessions/cs_test_abc3', 200, session($plain));
 $gw->processSession('cs_test_abc3', 3);
 pin('a session with no customer stores none', null, $orders->find(3)->meta(StripeGateway::META_CUSTOMER));
 
+harness_section('Stripe Tax status on the settings page');
+
+$http = new FakeHttp();
+$gw   = fake_gateway($http, new MemoryOrders());
+$http->on('GET', 'tax/settings', 200, array('status' => 'active'));
+pin('active settings are ready', true, $gw->taxReady());
+$http->on('GET', 'tax/settings', 200, array('status' => 'pending'));
+pin('pending settings are not ready', false, $gw->taxReady());
+$http->down('GET', 'tax/settings');
+pin('an unreachable Stripe gives no answer, not a false warning', null, $gw->taxReady());
+pin('the link opens the test-mode tax settings', 'https://dashboard.stripe.com/test/settings/tax', $gw->taxSettingsUrl());
+
+$http = new FakeHttp();
+pin('with no key Stripe is not asked', array(null, 0), array(fake_gateway($http, new MemoryOrders(), array('secret' => ''))->taxReady(), count($http->requests)));
+
 exit(harness_result());

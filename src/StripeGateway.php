@@ -478,6 +478,34 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     }
 
     /**
+     * Whether Stripe Tax is ready in the active mode: true or false, or null when there is no key
+     * or Stripe cannot be asked.
+     *
+     * @return bool|null
+     */
+    public function taxReady(): ?bool
+    {
+        if (!$this->hasKeys()) {
+            return null;
+        }
+        try {
+            return ($this->api->taxSettings()['status'] ?? '') === 'active';
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * The Stripe dashboard page where the owner sets up Stripe Tax, for the active mode.
+     *
+     * @return string
+     */
+    public function taxSettingsUrl(): string
+    {
+        return 'https://dashboard.stripe.com' . ($this->config->live() ? '' : '/test') . '/settings/tax';
+    }
+
+    /**
      * Fetch an event from Stripe and settle it. The queued job runs this.
      *
      * @param string $eventId

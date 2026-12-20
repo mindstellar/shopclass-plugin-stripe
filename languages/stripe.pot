@@ -8,7 +8,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Language: \n"
 
-#: src/StripeGateway.php:1119
+#: src/StripeGateway.php:1147
 msgid "%d credits"
 msgstr ""
 
@@ -16,15 +16,15 @@ msgstr ""
 msgid "A Stripe payment could not be recorded after several tries."
 msgstr ""
 
-#: settings.php:188
+#: settings.php:209
 msgid "A tax code is txcd_ followed by 8 digits"
 msgstr ""
 
-#: settings.php:80
+#: settings.php:95
 msgid "Account"
 msgstr ""
 
-#: settings.php:195
+#: settings.php:216
 msgid "Ask buyers for a billing address, a business name and a tax ID (such as a VAT number) at checkout."
 msgstr ""
 
@@ -32,15 +32,15 @@ msgstr ""
 msgid "Billing settings"
 msgstr ""
 
-#: settings.php:202
+#: settings.php:223
 msgid "Buyers in countries where Stripe can collect a tax ID must enter one to pay."
 msgstr ""
 
-#: settings.php:117
+#: settings.php:132
 msgid "Card (Stripe)"
 msgstr ""
 
-#: src/StripeGateway.php:1083
+#: src/StripeGateway.php:1111
 msgid "Card payment could not be started. Please try again later."
 msgstr ""
 
@@ -48,23 +48,23 @@ msgstr ""
 msgid "Check pending Stripe orders"
 msgstr ""
 
-#: settings.php:111
+#: settings.php:126
 msgid "Checkout"
 msgstr ""
 
-#: settings.php:126
+#: settings.php:141
 msgid "Comma-separated codes. Leave empty to use the site's currency (the fees currency on a classifieds site)."
 msgstr ""
 
-#: settings.php:194
+#: settings.php:215
 msgid "Company details"
 msgstr ""
 
-#: settings.php:124
+#: settings.php:139
 msgid "Currencies"
 msgstr ""
 
-#: settings.php:105
+#: settings.php:120
 msgid "Endpoint URL"
 msgstr ""
 
@@ -72,15 +72,15 @@ msgstr ""
 msgid "Error: %s"
 msgstr ""
 
-#: settings.php:172
+#: settings.php:193
 msgid "Exclude tax: Stripe adds tax on top of the price"
 msgstr ""
 
-#: settings.php:93
+#: settings.php:108
 msgid "From Developers > API keys, with \"Viewing test data\" on. Leave blank to keep the saved key."
 msgstr ""
 
-#: settings.php:95
+#: settings.php:110
 msgid "From Developers > API keys. A restricted key needs write access to Checkout Sessions and Refunds, and read access to Events and PaymentIntents."
 msgstr ""
 
@@ -88,35 +88,35 @@ msgstr ""
 msgid "In Stripe, open Developers > Webhooks, add an endpoint with this URL, and select these events:"
 msgstr ""
 
-#: settings.php:173
+#: settings.php:194
 msgid "Include tax: the price already holds the tax"
 msgstr ""
 
-#: settings.php:145
+#: settings.php:160
 msgid "Invoices and tax"
 msgstr ""
 
-#: settings.php:89
+#: settings.php:104
 msgid "Live"
 msgstr ""
 
-#: settings.php:95
+#: settings.php:110
 msgid "Live secret key"
 msgstr ""
 
-#: settings.php:96
+#: settings.php:111
 msgid "Live webhook secret"
 msgstr ""
 
-#: settings.php:85
+#: settings.php:100
 msgid "Mode"
 msgstr ""
 
-#: settings.php:116
+#: settings.php:131
 msgid "Name at checkout"
 msgstr ""
 
-#: settings.php:183
+#: settings.php:204
 msgid "Optional. The Stripe tax code for what you sell, such as txcd_20030000 for general services. Leave empty to use the default in your Stripe tax settings."
 msgstr ""
 
@@ -140,11 +140,11 @@ msgstr ""
 msgid "Payment received for order #%d."
 msgstr ""
 
-#: settings.php:170
+#: settings.php:191
 msgid "Prices"
 msgstr ""
 
-#: settings.php:181
+#: settings.php:202
 msgid "Product tax code"
 msgstr ""
 
@@ -152,7 +152,7 @@ msgstr ""
 msgid "Record a Stripe payment"
 msgstr ""
 
-#: settings.php:201
+#: settings.php:222
 msgid "Require a tax ID"
 msgstr ""
 
@@ -164,11 +164,11 @@ msgstr ""
 msgid "Shopclass also issues numbered invoices, so each buyer gets two invoices for one payment. Turn off \"Issue numbered invoices\" in the billing settings, or turn off Stripe invoices here."
 msgstr ""
 
-#: settings.php:76
+#: settings.php:91
 msgid "Stripe"
 msgstr ""
 
-#: settings.php:74
+#: settings.php:89
 msgid "Stripe Payment"
 msgstr ""
 
@@ -176,11 +176,19 @@ msgstr ""
 msgid "Stripe Payment needs a newer Shopclass 6.4.0 and is switched off. Update Shopclass to use it."
 msgstr ""
 
-#: settings.php:163
+#: settings.php:178
 msgid "Stripe Tax"
 msgstr ""
 
-#: settings.php:135
+#: settings.php:83
+msgid "Stripe Tax is not set up in your Stripe account yet, so no tax is added at checkout. Add your business address and tax registrations in the Stripe dashboard."
+msgstr ""
+
+#: settings.php:85
+msgid "Stripe Tax settings"
+msgstr ""
+
+#: settings.php:150
 msgid "Stripe does not take \"%s\""
 msgstr ""
 
@@ -188,7 +196,7 @@ msgstr ""
 msgid "Stripe event: %s"
 msgstr ""
 
-#: settings.php:150
+#: settings.php:165
 msgid "Stripe invoices"
 msgstr ""
 
@@ -196,7 +204,7 @@ msgstr ""
 msgid "Stripe is in test mode: no real money is taken. Switch to live mode before the site takes payments."
 msgstr ""
 
-#: settings.php:151
+#: settings.php:166
 msgid "Stripe makes an invoice for each payment. Buyers get it by e-mail when customer e-mails are on in your Stripe dashboard."
 msgstr ""
 
@@ -204,7 +212,7 @@ msgstr ""
 msgid "Stripe settings"
 msgstr ""
 
-#: settings.php:164
+#: settings.php:179
 msgid "Stripe works out the tax at checkout from the buyer's address. Turn on Stripe Tax and add your tax registrations in the Stripe dashboard first."
 msgstr ""
 
@@ -212,23 +220,23 @@ msgstr ""
 msgid "Stripe: a payment needs checking"
 msgstr ""
 
-#: settings.php:77
+#: settings.php:92
 msgid "Take card payments for credit packages through Stripe Checkout. Buyers pay on a page hosted by Stripe, so no card data reaches this site."
 msgstr ""
 
-#: settings.php:88
+#: settings.php:103
 msgid "Test"
 msgstr ""
 
-#: settings.php:86
+#: settings.php:101
 msgid "Test mode uses your test keys and Stripe's test cards. No real money moves."
 msgstr ""
 
-#: settings.php:93
+#: settings.php:108
 msgid "Test secret key"
 msgstr ""
 
-#: settings.php:94
+#: settings.php:109
 msgid "Test webhook secret"
 msgstr ""
 
@@ -236,11 +244,11 @@ msgstr ""
 msgid "That order is not available."
 msgstr ""
 
-#: settings.php:96
+#: settings.php:111
 msgid "The signing secret of your live webhook endpoint. Leave blank to keep the saved one."
 msgstr ""
 
-#: settings.php:94
+#: settings.php:109
 msgid "The signing secret of your test webhook endpoint. Leave blank to keep the saved one."
 msgstr ""
 
@@ -252,6 +260,6 @@ msgstr ""
 msgid "This should start with \"%s\""
 msgstr ""
 
-#: settings.php:100
+#: settings.php:115
 msgid "Webhook"
 msgstr ""

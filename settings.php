@@ -70,6 +70,21 @@ $invoiceWarning = static function (): void {
         . osc_esc_html(__('Billing settings', 'stripe')) . '</a></div>';
 };
 
+// Asked only while Stripe Tax is on, so the page does not call Stripe for owners who do not use it.
+$taxStatus = static function (): void {
+    if (!(bool) osc_settings_value(Plugin::PAGE, 'automatic_tax')) {
+        return;
+    }
+    $gateway = Plugin::gateway();
+    if ($gateway->taxReady() !== false) {
+        return;
+    }
+    echo '<div class="flashmessage flashmessage-warning" role="status">'
+        . osc_esc_html(__('Stripe Tax is not set up in your Stripe account yet, so no tax is added at checkout. Add your business address and tax registrations in the Stripe dashboard.', 'stripe'))
+        . ' <a href="' . osc_esc_html($gateway->taxSettingsUrl()) . '" target="_blank" rel="noopener">'
+        . osc_esc_html(__('Stripe Tax settings', 'stripe')) . '</a></div>';
+};
+
 return array(
     'title'      => __('Stripe Payment', 'stripe'),
     'menu'       => 'plugins',
@@ -163,6 +178,12 @@ return array(
                     'label'   => __('Stripe Tax', 'stripe'),
                     'help'    => __('Stripe works out the tax at checkout from the buyer\'s address. Turn on Stripe Tax and add your tax registrations in the Stripe dashboard first.', 'stripe'),
                     'default' => false,
+                ),
+                array(
+                    'type'   => 'custom',
+                    'name'   => 'tax_status',
+                    'label'  => '',
+                    'render' => $taxStatus,
                 ),
                 array(
                     'type'    => 'radio',

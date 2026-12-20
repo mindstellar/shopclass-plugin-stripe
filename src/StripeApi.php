@@ -52,6 +52,16 @@ final class StripeApi
     }
 
     /**
+     * The account's Stripe Tax settings. "status" is "active" once Stripe Tax can work out tax.
+     *
+     * @return array<string,mixed>
+     */
+    public function taxSettings(): array
+    {
+        return $this->call('GET', 'tax/settings');
+    }
+
+    /**
      * @param string $id evt_...
      *
      * @return array<string,mixed>
