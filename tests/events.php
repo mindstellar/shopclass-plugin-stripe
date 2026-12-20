@@ -13,6 +13,7 @@ require __DIR__ . '/lib/bootstrap.php';
 
 use mindstellar\billing\CallbackResult;
 use mindstellar\billing\Order;
+use mindstellar\stripe\StripeApi;
 use mindstellar\stripe\StripeGateway;
 use mindstellar\stripe\Verified;
 
@@ -74,6 +75,35 @@ pin('a refund for another amount is refused', CallbackResult::OUTCOME_IGNORED, $
 $r = $decide(event('customer.created', array('id' => 'cus_1')));
 pin('anything else is ignored', 'event not handled', $r->getMessage());
 
+harness_section('session events are read again from Stripe');
+
+$fresh = $orders->add(9_990_000, 'USD', 'cs_test_fresh');
+$id    = 'cs_test_abc' . $fresh->getId();
+$http->on('GET', 'checkout/sessions/' . $id, 200, session($fresh));
+$r = $decide(event('checkout.session.completed', session($fresh, array('payment_status' => 'unpaid'))));
+pin('the session is fetched at the pinned version', array('https://api.stripe.com/v1/checkout/sessions/' . $id, StripeApi::VERSION), array(end($http->requests)['url'], end($http->requests)['headers']['Stripe-Version']));
+pin('and Stripe\'s answer counts, not the event body', CallbackResult::OUTCOME_PAID, $r->getOutcome());
+
+$http->on('GET', 'checkout/sessions/' . $id, 200, session($fresh, array('payment_status' => 'unpaid', 'status' => 'open')));
+pin('an event body saying paid does not pay a session Stripe holds as unpaid', 'not paid yet', $decide(event('checkout.session.completed', session($fresh)))->getMessage());
+pin('an expiry event for a session that has not expired changes nothing', CallbackResult::OUTCOME_IGNORED, $decide(event('checkout.session.expired', session($fresh, array('status' => 'expired'))))->getOutcome());
+$http->on('GET', 'checkout/sessions/' . $id, 200, session($fresh));
+pin('a payment failure for a session Stripe holds as paid changes nothing', CallbackResult::OUTCOME_IGNORED, $decide(event('checkout.session.async_payment_failed', session($fresh, array('payment_status' => 'unpaid'))))->getOutcome());
+
+$http->down('GET', 'checkout/sessions/' . $id);
+try {
+    $decide(event('checkout.session.completed', session($fresh)));
+    $thrown = false;
+} catch (Throwable $e) {
+    $thrown = true;
+}
+check('Stripe down throws, so the event is retried', $thrown);
+unset($http->routes['GET checkout/sessions/' . $id]);
+
+$count = count($http->requests);
+$decide(event('checkout.session.completed', session($fresh, array('metadata' => array('order_id' => '1', 'site' => 'ffffffffffffffff')))));
+pin('another site\'s session is not fetched', $count, count($http->requests));
+
 harness_section('orders that are not ours');
 
 $r = $decide(event('checkout.session.completed', session($order, array('metadata' => array('order_id' => '1', 'site' => 'ffffffffffffffff')))));
@@ -98,8 +128,9 @@ pin('a paid session for an order closed as failed is not reported as paid', arra
 pin('it is refunded at Stripe at once, through its payment intent', array('https://api.stripe.com/v1/refunds', 'pi_test_1'), array(end($http->requests)['url'], $http->lastParams()['payment_intent'] ?? null));
 pin('keyed on the order', 'closed-order-1-' . SITE, end($http->requests)['headers']['Idempotency-Key'] ?? null);
 pin('the refund is noted on the order', 're_late1', $closed->find(1)->meta(StripeGateway::META_CLOSED_REFUND));
-$calls = count($http->requests);
-pin('a replay asks for no second refund', array('payment for a closed order was already handled', $calls), array($late($closed->find(1))->getMessage(), count($http->requests)));
+$refunds = static fn (): int => count(array_filter($http->requests, static fn (array $r): bool => $r['method'] === 'POST' && str_ends_with($r['url'], '/refunds')));
+$calls   = $refunds();
+pin('a replay asks for no second refund', array('payment for a closed order was already handled', $calls), array($late($closed->find(1))->getMessage(), $refunds()));
 $cancelled = $closed->add(9_990_000, 'USD', 'cs_test_abc2', Order::STATUS_CANCELLED);
 pin('a cancelled order too', 'payment for a closed order; refunded', $late($cancelled)->getMessage());
 $refused = $closed->add(9_990_000, 'USD', 'cs_test_abc3', Order::STATUS_CANCELLED);

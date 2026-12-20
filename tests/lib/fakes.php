@@ -40,7 +40,9 @@ final class FakeHttp implements HttpClient
     {
         $this->requests[] = array('method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body);
         $path   = substr(strtok($url, '?'), strlen('https://api.stripe.com/v1/'));
-        $answer = $this->routes[$method . ' ' . $path] ?? array('status' => 404, 'body' => '{"error":{"message":"No such object"}}');
+        $held   = $method === 'GET' && str_starts_with($path, 'checkout/sessions/') ? ($GLOBALS['stripe_sessions'][substr($path, 18)] ?? null) : null;
+        $answer = $this->routes[$method . ' ' . $path]
+            ?? ($held !== null ? array('status' => 200, 'body' => json_encode($held)) : array('status' => 404, 'body' => '{"error":{"message":"No such object"}}'));
         if ($answer instanceof HttpException) {
             throw $answer;
         }
@@ -229,8 +231,13 @@ function session(Order $order, array $over = array()): array
     );
 }
 
+/** An event. Stripe then holds a checkout session as the event shows it, unless a test routes that session itself. */
 function event(string $type, array $object, bool $live = false, string $id = 'evt_test_1'): array
 {
+    if (str_starts_with($type, 'checkout.session.') && is_string($object['id'] ?? null)) {
+        $GLOBALS['stripe_sessions'][$object['id']] = $object;
+    }
+
     return array('id' => $id, 'object' => 'event', 'type' => $type, 'livemode' => $live, 'data' => array('object' => $object));
 }
 

@@ -63,7 +63,7 @@ $req    = end($http->requests);
 $params = $http->lastParams();
 pin('one POST to checkout/sessions', array('POST', 'https://api.stripe.com/v1/checkout/sessions'), array($req['method'], $req['url']));
 pin('with the secret key', 'Bearer sk_test_123', $req['headers']['Authorization']);
-pin('a pinned API version', StripeApi::VERSION, $req['headers']['Stripe-Version']);
+pin('a pinned API version', '2025-09-30.clover', $req['headers']['Stripe-Version']);
 pin('an idempotency key per order and site', 'checkout-' . SITE . '-1', $req['headers']['Idempotency-Key']);
 pin('payment mode', 'payment', $params['mode']);
 pin('one line item in cents', array('quantity' => '1', 'price_data' => array('currency' => 'usd', 'unit_amount' => '999', 'product_data' => array('name' => '100 credits'))), $params['line_items'][0]);

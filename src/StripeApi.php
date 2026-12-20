@@ -22,7 +22,7 @@ final class StripeApi
     public const BASE = 'https://api.stripe.com/v1/';
 
     /** Pinned so a change to the account's default API version cannot change these shapes. */
-    public const VERSION = '2024-06-20';
+    public const VERSION = '2025-09-30.clover';
 
     public function __construct(
         private HttpClient $http,

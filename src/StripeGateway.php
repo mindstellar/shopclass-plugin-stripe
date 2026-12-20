@@ -489,16 +489,32 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             return CallbackResult::ignored('event has no object');
         }
 
-        switch ($event['type'] ?? '') {
+        $type = (string) ($event['type'] ?? '');
+        if (str_starts_with($type, 'checkout.session.')) {
+            // A webhook body is in the endpoint's API version; the session is read again at the pinned one.
+            if ($this->sessionOrder($object, null) === null) {
+                return CallbackResult::ignored('not an order of this site');
+            }
+            $object = $this->api->session((string) $object['id']);
+            if (($object['id'] ?? null) !== ($event['data']['object']['id'] ?? null)) {
+                return CallbackResult::ignored('unexpected checkout session');
+            }
+        }
+
+        switch ($type) {
             case 'checkout.session.completed':
             case 'checkout.session.async_payment_succeeded':
                 return $this->fromSession($object, null);
 
             case 'checkout.session.async_payment_failed':
-                return $this->sessionFailed($object, 'payment failed');
+                return ($object['payment_status'] ?? '') === 'paid'
+                    ? CallbackResult::ignored('session is paid')
+                    : $this->sessionFailed($object, 'payment failed');
 
             case 'checkout.session.expired':
-                return $this->sessionFailed($object, 'checkout expired');
+                return ($object['status'] ?? '') === 'expired'
+                    ? $this->sessionFailed($object, 'checkout expired')
+                    : CallbackResult::ignored('session has not expired');
 
             case 'charge.refunded':
                 return $this->fromCharge($object);
