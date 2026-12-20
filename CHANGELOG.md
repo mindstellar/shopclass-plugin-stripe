@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0-beta.1
+## 0.3.0
 
 ### New
 - Stripe Tax: Stripe adds VAT or sales tax at checkout. Settings show if Stripe Tax is set up in your Stripe account.
