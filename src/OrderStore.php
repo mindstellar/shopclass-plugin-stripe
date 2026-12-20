@@ -55,4 +55,10 @@ interface OrderStore
      * The buyer's e-mail, when there is one.
      */
     public function buyerEmail(int $userId): ?string;
+
+    /**
+     * The Stripe customer saved on the buyer's newest Stripe order paid in this mode: the same
+     * account, or for a guest order ($order has no user) the same e-mail.
+     */
+    public function lastCustomer(Order $order, ?string $email, bool $live): ?string;
 }

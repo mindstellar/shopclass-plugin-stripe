@@ -67,10 +67,10 @@ final class MemoryOrders implements OrderStore
 
     public array $emails = array();
 
-    public function add(int $amount = 9_990_000, string $currency = 'USD', ?string $ref = null, string $status = Order::STATUS_PENDING, string $gateway = 'stripe', string $date = '2026-01-01 00:00:00', array $meta = array()): Order
+    public function add(int $amount = 9_990_000, string $currency = 'USD', ?string $ref = null, string $status = Order::STATUS_PENDING, string $gateway = 'stripe', string $date = '2026-01-01 00:00:00', array $meta = array(), int $user = 7): Order
     {
         $id                = count($this->orders) + 1;
-        $this->orders[$id] = new Order($id, 7, $gateway, $ref, $amount, $currency, 100, $status, $meta, $date);
+        $this->orders[$id] = new Order($id, $user, $gateway, $ref, $amount, $currency, 100, $status, $meta, $date);
 
         return $this->orders[$id];
     }
@@ -147,6 +147,23 @@ final class MemoryOrders implements OrderStore
         return $this->emails[$userId] ?? null;
     }
 
+    /** As CoreOrderStore: the account's orders, or a guest's by the e-mail given at checkout, newest first. */
+    public function lastCustomer(Order $order, ?string $email, bool $live): ?string
+    {
+        foreach (array_reverse($this->orders) as $o) {
+            $buyer = $o->meta('_buyer');
+            $same  = $order->getUserId() > 0
+                ? $o->getUserId() === $order->getUserId()
+                : $o->getUserId() === 0 && $email !== null && is_array($buyer) && ($buyer['email'] ?? null) === $email;
+            $customer = $same && $o->getGateway() === 'stripe' ? StripeGateway::savedCustomer($o, $live) : null;
+            if ($customer !== null) {
+                return $customer;
+            }
+        }
+
+        return null;
+    }
+
     public function set(int $id, string $status, ?string $ref): void
     {
         $o                 = $this->orders[$id];
@@ -166,6 +183,12 @@ function fake_config(array $over = array()): Config
         'currencies' => array(),
         'billing'    => 'USD',
         'admin'      => true,
+        'invoices'   => false,
+        'tax'        => false,
+        'behavior'   => 'exclusive',
+        'code'       => '',
+        'company'    => false,
+        'tax_id'     => false,
     );
     $admin = $v['admin'];
 
@@ -179,7 +202,13 @@ function fake_config(array $over = array()): Config
         SITE,
         static fn (int $id): string => 'https://shop.test/index.php?page=route&route=stripe-return&order=' . $id,
         'https://shop.test/buy',
-        static fn (): bool => $admin
+        static fn (): bool => $admin,
+        $v['invoices'],
+        $v['tax'],
+        $v['behavior'],
+        $v['code'],
+        $v['company'],
+        $v['tax_id']
     );
 }
 

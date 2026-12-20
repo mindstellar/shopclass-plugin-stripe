@@ -277,6 +277,24 @@ $webhook(event('charge.refunded', array('payment_intent' => 'pi_test_' . $back->
 pin('a refund made in the Stripe dashboard is recorded too', Order::STATUS_REFUNDED, $status($back));
 pin('and takes its credits back', 100, Wallet::balance($buyer));
 
+harness_section('the Stripe customer of a returning buyer');
+
+$noted = static function (bool $live, string $customer) use ($newOrder, $store): Order {
+    $o = $newOrder();
+    $store->setMeta($o->getId(), StripeGateway::META_LIVEMODE, $live);
+    $store->setMeta($o->getId(), StripeGateway::META_CUSTOMER, $customer);
+
+    return $o;
+};
+$noted(false, 'cus_int_old');
+$noted(false, 'cus_int_new');
+$noted(true, 'cus_int_live');
+$next = $newOrder();
+pin('the newest order paid in test mode gives its customer', 'cus_int_new', $store->lastCustomer($next, 'buyer@example.test', false));
+pin('in live mode the live one', 'cus_int_live', $store->lastCustomer($next, 'buyer@example.test', true));
+$stranger = $orders::create(seed_user($admin, 'stranger', 'stranger@example.test'), StripeGateway::ID, 9_990_000, 'USD', 100);
+pin('another buyer gets none', null, $store->lastCustomer($stranger, 'buyer@example.test', false));
+
 pin('nothing needed the queue', array(), $queued);
 
 exit(harness_result());

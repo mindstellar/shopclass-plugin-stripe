@@ -33,6 +33,9 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     /** Order meta key for the mode a payment was made in. */
     public const META_LIVEMODE = 'stripe_livemode';
 
+    /** Order meta key for the Stripe customer that paid, reused for the buyer's next checkout. */
+    public const META_CUSTOMER = 'stripe_customer';
+
     /** Order meta key set once a payment for an order already closed has been refunded. */
     public const META_CLOSED_REFUND = 'stripe_closed_refund';
 
@@ -176,13 +179,44 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             'success_url'         => $return . (str_contains($return, '?') ? '&' : '?') . 'session_id={CHECKOUT_SESSION_ID}',
             'cancel_url'          => $this->cancelUrlFor($order),
         );
-        $email = Plugin::buyerEmail($order, $this->orders);
-        if ($email !== null) {
-            $params['customer_email'] = $email;
+        $email    = Plugin::buyerEmail($order, $this->orders);
+        $customer = $this->usesCustomers() ? $this->customerFor($order, $email) : null;
+        if ($customer !== null) {
+            // Stripe refuses customer_email next to customer; the customer has one.
+            $params['customer']        = $customer;
+            $params['customer_update'] = array('name' => 'auto', 'address' => 'auto');
+        } else {
+            if ($email !== null) {
+                $params['customer_email'] = $email;
+            }
+            if ($this->usesCustomers()) {
+                $params['customer_creation'] = 'always';
+            }
+        }
+        $params += $this->taxParams();
+        if ($this->config->automaticTax) {
+            $params['line_items'][0]['price_data']['tax_behavior'] = $this->config->taxBehavior;
+            if ($this->config->taxCode !== '') {
+                $params['line_items'][0]['price_data']['product_data']['tax_code'] = $this->config->taxCode;
+            }
         }
 
+        $key = 'checkout-' . $this->config->siteId . '-' . $order->getId();
         try {
-            $session = $this->api->createCheckoutSession($params, 'checkout-' . $this->config->siteId . '-' . $order->getId());
+            try {
+                $session = $this->api->createCheckoutSession($params, $key);
+            } catch (HttpException $e) {
+                if ($customer === null || !str_contains($e->getMessage(), 'No such customer')) {
+                    throw $e;
+                }
+                // The saved customer was deleted in Stripe: start a new one.
+                unset($params['customer'], $params['customer_update']);
+                $params['customer_creation'] = 'always';
+                if ($email !== null) {
+                    $params['customer_email'] = $email;
+                }
+                $session = $this->api->createCheckoutSession($params, $key . '-new');
+            }
         } catch (HttpException $e) {
             return $this->checkoutFailed($order, $e->getMessage());
         }
@@ -203,6 +237,75 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         }
 
         return CheckoutIntent::redirect($url);
+    }
+
+    /**
+     * Whether checkouts keep a Stripe customer, so invoices and company details stay on one record.
+     *
+     * @return bool
+     */
+    private function usesCustomers(): bool
+    {
+        return $this->config->invoices || $this->config->automaticTax || $this->config->companyDetails;
+    }
+
+    /**
+     * The buyer's saved Stripe customer. A failed lookup only means a new customer.
+     *
+     * @param Order       $order
+     * @param string|null $email
+     *
+     * @return string|null
+     */
+    private function customerFor(Order $order, ?string $email): ?string
+    {
+        try {
+            return $this->orders->lastCustomer($order, $email, $this->config->live());
+        } catch (Throwable $e) {
+            error_log('Stripe: could not look up the customer for order #' . $order->getId() . ': ' . self::short($e->getMessage()));
+
+            return null;
+        }
+    }
+
+    /**
+     * Checkout parameters for the invoice, tax and company details settings. None while all are off.
+     *
+     * @return array<string,mixed>
+     */
+    private function taxParams(): array
+    {
+        $params = array();
+        if ($this->config->invoices) {
+            $params['invoice_creation'] = array('enabled' => 'true');
+        }
+        if ($this->config->automaticTax) {
+            $params['automatic_tax'] = array('enabled' => 'true');
+        }
+        if ($this->config->companyDetails) {
+            $params['billing_address_collection'] = 'required';
+            $params['tax_id_collection']          = array('enabled' => 'true') + ($this->config->taxIdRequired ? array('required' => 'if_supported') : array());
+            $params['name_collection']            = array('business' => array('enabled' => 'true'));
+        }
+
+        return $params;
+    }
+
+    /**
+     * The Stripe customer saved on an order paid in this mode, if any.
+     *
+     * @param Order $order
+     * @param bool  $live
+     *
+     * @return string|null
+     */
+    public static function savedCustomer(Order $order, bool $live): ?string
+    {
+        $customer = $order->meta(self::META_CUSTOMER);
+
+        return is_string($customer) && preg_match('/^cus_[A-Za-z0-9_]{1,250}$/D', $customer) && $order->meta(self::META_LIVEMODE) === $live
+            ? $customer
+            : null;
     }
 
     /**
@@ -549,6 +652,10 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         $intent   = self::id($session['payment_intent'] ?? null);
         if ($order->isPending()) {
             $this->rememberMode($order, $session['livemode'] ?? null);
+            $customer = self::id($session['customer'] ?? null);
+            if ($customer !== null && str_starts_with($customer, 'cus_')) {
+                $this->note($order->getId(), self::META_CUSTOMER, $customer);
+            }
         }
 
         // Stripe's own figures; core refuses them when they differ from the order.
@@ -640,15 +747,28 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
      */
     private function rememberMode(Order $order, $livemode): void
     {
-        if (!is_bool($livemode)) {
-            return;
+        if (is_bool($livemode)) {
+            $this->note($order->getId(), self::META_LIVEMODE, $livemode);
         }
+    }
+
+    /**
+     * Store one of Stripe's own values on the order. A failure is logged and never stops a payment.
+     *
+     * @param int             $orderId
+     * @param string          $key
+     * @param bool|int|string $value
+     *
+     * @return void
+     */
+    private function note(int $orderId, string $key, $value): void
+    {
         try {
-            if (!$this->orders->setMeta($order->getId(), self::META_LIVEMODE, $livemode)) {
-                error_log('Stripe: could not store the mode on order #' . $order->getId());
+            if (!$this->orders->setMeta($orderId, $key, $value)) {
+                error_log('Stripe: could not store ' . $key . ' on order #' . $orderId);
             }
         } catch (Throwable $e) {
-            error_log('Stripe: could not store the mode on order #' . $order->getId() . ': ' . $e->getMessage());
+            error_log('Stripe: could not store ' . $key . ' on order #' . $orderId . ': ' . $e->getMessage());
         }
     }
 
