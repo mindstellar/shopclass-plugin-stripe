@@ -22,7 +22,7 @@ final class StripeApi
     public const BASE = 'https://api.stripe.com/v1/';
 
     /** Pinned so a change to the account's default API version cannot change these shapes. */
-    public const VERSION = '2024-06-20';
+    public const VERSION = '2025-09-30.clover';
 
     public function __construct(
         private HttpClient $http,
@@ -52,6 +52,16 @@ final class StripeApi
     }
 
     /**
+     * The account's Stripe Tax settings. "status" is "active" once Stripe Tax can work out tax.
+     *
+     * @return array<string,mixed>
+     */
+    public function taxSettings(): array
+    {
+        return $this->call('GET', 'tax/settings');
+    }
+
+    /**
      * @param string $id evt_...
      *
      * @return array<string,mixed>
@@ -69,6 +79,41 @@ final class StripeApi
     public function paymentIntent(string $id): array
     {
         return $this->call('GET', 'payment_intents/' . rawurlencode($id));
+    }
+
+    /**
+     * The customer's tax IDs, each with its verification.
+     *
+     * @param string $customer cus_...
+     *
+     * @return array<string,mixed>
+     */
+    public function taxIds(string $customer): array
+    {
+        return $this->call('GET', 'customers/' . rawurlencode($customer) . '/tax_ids', array('limit' => 100));
+    }
+
+    /**
+     * @param string $customer cus_...
+     * @param string $id       txi_...
+     *
+     * @return array<string,mixed>
+     */
+    public function taxId(string $customer, string $id): array
+    {
+        return $this->call('GET', 'customers/' . rawurlencode($customer) . '/tax_ids/' . rawurlencode($id));
+    }
+
+    /**
+     * The customer's newest checkout sessions.
+     *
+     * @param string $customer cus_...
+     *
+     * @return array<string,mixed>
+     */
+    public function customerSessions(string $customer): array
+    {
+        return $this->call('GET', 'checkout/sessions', array('customer' => $customer, 'limit' => 100));
     }
 
     /**

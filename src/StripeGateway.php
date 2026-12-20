@@ -33,6 +33,32 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     /** Order meta key for the mode a payment was made in. */
     public const META_LIVEMODE = 'stripe_livemode';
 
+    /** Order meta key for the Stripe customer that paid, reused for the buyer's next checkout. */
+    public const META_CUSTOMER = 'stripe_customer';
+
+    /** Order meta key for Stripe's net on a taxed payment, in minor units: the order's amount. */
+    public const META_SUBTOTAL = 'stripe_amount_subtotal';
+
+    /** Order meta key for the tax Stripe charged, in minor units. */
+    public const META_TAX = 'stripe_amount_tax';
+
+    /** Order meta key for what Stripe charged in all, in minor units, tax included. */
+    public const META_TOTAL = 'stripe_amount_total';
+
+    /** Order meta keys for the net, tax and total as text for the admin, such as "11.99 USD". */
+    public const META_VAT_NET    = 'stripe_vat_net';
+    public const META_VAT_AMOUNT = 'stripe_vat_amount';
+    public const META_VAT_TOTAL  = 'stripe_vat_total';
+
+    /** Order meta key for the business name the buyer gave at checkout. */
+    public const META_COMPANY = 'stripe_company';
+
+    /** Order meta key for the buyer's tax IDs, such as "eu_vat EE123456789". */
+    public const META_VAT_ID = 'stripe_vat_id';
+
+    /** Order meta key for Stripe's check of that tax ID: pending, verified, unverified or unavailable. */
+    public const META_VAT_STATUS = 'stripe_vat_id_status';
+
     /** Order meta key set once a payment for an order already closed has been refunded. */
     public const META_CLOSED_REFUND = 'stripe_closed_refund';
 
@@ -46,9 +72,12 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         'checkout.session.async_payment_failed',
         'checkout.session.expired',
         'charge.refunded',
+        'customer.tax_id.updated',
     );
 
     private StripeApi $api;
+
+    private VatCheck $vat;
 
     /** fn(): array{0:string,1:string} -- the raw body and the Stripe-Signature header. */
     private Closure $input;
@@ -68,6 +97,11 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         ?Closure $queue = null
     ) {
         $this->api    = new StripeApi($http, $config->secretKey);
+        $this->vat    = new VatCheck(
+            $this->api,
+            fn (array $session): ?Order => $this->sessionOrder($session, null),
+            fn (int $orderId, string $key, string $value) => $this->note($orderId, $key, $value)
+        );
         $this->input  = $input ?? static fn (): array => array(
             (string) file_get_contents('php://input'),
             (string) ($_SERVER['HTTP_STRIPE_SIGNATURE'] ?? ''),
@@ -155,7 +189,11 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             return $this->checkoutFailed($order, 'amount cannot be charged in ' . $currency);
         }
 
-        $meta   = array('order_id' => (string) $order->getId(), 'site' => $this->config->siteId);
+        $meta = array('order_id' => (string) $order->getId(), 'site' => $this->config->siteId);
+        if ($this->config->automaticTax) {
+            // Read back when the payment is checked: Stripe's total holds the tax or adds it.
+            $meta['tax'] = $this->config->taxBehavior;
+        }
         $return = Plugin::withKey(($this->config->returnUrl)($order->getId()), $order->getId());
         $params = array(
             'mode'                => 'payment',
@@ -176,13 +214,44 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             'success_url'         => $return . (str_contains($return, '?') ? '&' : '?') . 'session_id={CHECKOUT_SESSION_ID}',
             'cancel_url'          => $this->cancelUrlFor($order),
         );
-        $email = Plugin::buyerEmail($order, $this->orders);
-        if ($email !== null) {
-            $params['customer_email'] = $email;
+        $email    = Plugin::buyerEmail($order, $this->orders);
+        $customer = $this->usesCustomers() ? $this->customerFor($order) : null;
+        if ($customer !== null) {
+            // Stripe refuses customer_email next to customer; the customer has one.
+            $params['customer']        = $customer;
+            $params['customer_update'] = array('name' => 'auto', 'address' => 'auto');
+        } else {
+            if ($email !== null) {
+                $params['customer_email'] = $email;
+            }
+            if ($this->usesCustomers()) {
+                $params['customer_creation'] = 'always';
+            }
+        }
+        $params += $this->taxParams();
+        if ($this->config->automaticTax) {
+            $params['line_items'][0]['price_data']['tax_behavior'] = $this->config->taxBehavior;
+            if ($this->config->taxCode !== '') {
+                $params['line_items'][0]['price_data']['product_data']['tax_code'] = $this->config->taxCode;
+            }
         }
 
+        $key = 'checkout-' . $this->config->siteId . '-' . $order->getId();
         try {
-            $session = $this->api->createCheckoutSession($params, 'checkout-' . $this->config->siteId . '-' . $order->getId());
+            try {
+                $session = $this->api->createCheckoutSession($params, $key);
+            } catch (HttpException $e) {
+                if ($customer === null || !str_contains($e->getMessage(), 'No such customer')) {
+                    throw $e;
+                }
+                // The saved customer was deleted in Stripe: start a new one.
+                unset($params['customer'], $params['customer_update']);
+                $params['customer_creation'] = 'always';
+                if ($email !== null) {
+                    $params['customer_email'] = $email;
+                }
+                $session = $this->api->createCheckoutSession($params, $key . '-new');
+            }
         } catch (HttpException $e) {
             return $this->checkoutFailed($order, $e->getMessage());
         }
@@ -203,6 +272,75 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         }
 
         return CheckoutIntent::redirect($url);
+    }
+
+    /**
+     * Whether checkouts keep a Stripe customer, so invoices and company details stay on one record.
+     *
+     * @return bool
+     */
+    private function usesCustomers(): bool
+    {
+        return $this->config->invoices || $this->config->automaticTax || $this->config->companyDetails;
+    }
+
+    /**
+     * The buyer's saved Stripe customer. A failed lookup only means a new customer.
+     *
+     * @param Order $order
+     *
+     * @return string|null
+     */
+    private function customerFor(Order $order): ?string
+    {
+        try {
+            return $this->orders->lastCustomer($order, $this->config->live());
+        } catch (Throwable $e) {
+            error_log('Stripe: could not look up the customer for order #' . $order->getId() . ': ' . self::short($e->getMessage()));
+
+            return null;
+        }
+    }
+
+    /**
+     * Checkout parameters for the invoice, tax and company details settings. None while all are off.
+     *
+     * @return array<string,mixed>
+     */
+    private function taxParams(): array
+    {
+        $params = array();
+        if ($this->config->invoices) {
+            $params['invoice_creation'] = array('enabled' => 'true');
+        }
+        if ($this->config->automaticTax) {
+            $params['automatic_tax'] = array('enabled' => 'true');
+        }
+        if ($this->config->companyDetails) {
+            $params['billing_address_collection'] = 'required';
+            $params['tax_id_collection']          = array('enabled' => 'true') + ($this->config->taxIdRequired ? array('required' => 'if_supported') : array());
+            // Stripe makes the business name required unless told otherwise; a private buyer must still be able to pay.
+            $params['name_collection']            = array('business' => array('enabled' => 'true', 'optional' => 'true'));
+        }
+
+        return $params;
+    }
+
+    /**
+     * The Stripe customer saved on an order paid in this mode, if any.
+     *
+     * @param Order $order
+     * @param bool  $live
+     *
+     * @return string|null
+     */
+    public static function savedCustomer(Order $order, bool $live): ?string
+    {
+        $customer = $order->meta(self::META_CUSTOMER);
+
+        return is_string($customer) && preg_match('/^cus_[A-Za-z0-9_]{1,250}$/D', $customer) && $order->meta(self::META_LIVEMODE) === $live
+            ? $customer
+            : null;
     }
 
     /**
@@ -262,8 +400,72 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         if ($minor === null || $minor === 0) {
             return CallbackResult::ignored('amount cannot be refunded in ' . strtoupper($order->getCurrency()));
         }
+        $minor = $this->grossPart($order, $amount, $minor);
+        if (is_string($minor)) {
+            return CallbackResult::ignored($minor);
+        }
 
         return $this->sendRefund($order, array('amount' => $minor, 'refund_key' => $key), 'refund-' . $key . '-' . $this->config->siteId, false);
+    }
+
+    /**
+     * What Stripe refunds for a part of core's net: the part itself on an untaxed order, else its
+     * share of the gross. The share is taken on the running total core has refunded, so the parts
+     * add up to exactly the gross and the part that ends the order takes all that is left of it.
+     *
+     * @param Order $order
+     * @param int   $amount Micros, core's net
+     * @param int   $minor  $amount in minor units
+     *
+     * @return int|string minor units to refund, or why it cannot be refunded
+     */
+    private function grossPart(Order $order, int $amount, int $minor): int|string
+    {
+        $subtotal = $order->meta(self::META_SUBTOTAL);
+        $total    = $order->meta(self::META_TOTAL);
+        if ($subtotal === null && $total === null) {
+            return $minor;
+        }
+        $currency = strtoupper($order->getCurrency());
+        // Stripe charges these currencies in steps of 10 or 100 minor units.
+        $step = in_array($currency, Money::THREE_DECIMAL, true) ? 10 : (in_array($currency, Money::WHOLE_ONLY, true) ? 100 : 1);
+        if (!is_int($subtotal) || !is_int($total) || $subtotal <= 0 || $total < $subtotal
+            || $subtotal % $step !== 0 || $total % $step !== 0 || !self::sameAmount($order, $subtotal, $currency)) {
+            return 'the tax figures noted on this order do not match it';
+        }
+        $refunded = $this->orders->refunded($order->getId());
+        if ($refunded < 0 || $refunded + $amount > $order->getAmount()) {
+            return 'the refund must be more than 0 and at most what is left of the order';
+        }
+
+        $unit   = Money::toMicros($step, $currency);
+        $before = self::share(intdiv($refunded, $unit), intdiv($total, $step), intdiv($subtotal, $step));
+        $after  = self::share(intdiv($refunded + $amount, $unit), intdiv($total, $step), intdiv($subtotal, $step));
+        if ($before === null || $after === null || $after <= $before) {
+            return 'amount cannot be refunded in ' . $currency;
+        }
+
+        return ($after - $before) * $step;
+    }
+
+    /**
+     * $part * $total / $subtotal, rounded half up, or null when it does not fit in an integer.
+     *
+     * @param int $part
+     * @param int $total
+     * @param int $subtotal
+     *
+     * @return int|null
+     */
+    private static function share(int $part, int $total, int $subtotal): ?int
+    {
+        $rest  = ($part % $subtotal) * $total * 2 + $subtotal;
+        $share = intdiv($part, $subtotal) * $total;
+        if (!is_int($rest) || !is_int($share)) {
+            return null;
+        }
+
+        return $share + intdiv($rest, $subtotal * 2);
     }
 
     /**
@@ -365,6 +567,34 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         }
 
         return 'https://dashboard.stripe.com' . ($live ? '' : '/test') . '/payments/' . rawurlencode($ref);
+    }
+
+    /**
+     * Whether Stripe Tax is ready in the active mode: true or false, or null when there is no key
+     * or Stripe cannot be asked.
+     *
+     * @return bool|null
+     */
+    public function taxReady(): ?bool
+    {
+        if (!$this->hasKeys()) {
+            return null;
+        }
+        try {
+            return ($this->api->taxSettings()['status'] ?? '') === 'active';
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * The Stripe dashboard page where the owner sets up Stripe Tax, for the active mode.
+     *
+     * @return string
+     */
+    public function taxSettingsUrl(): string
+    {
+        return 'https://dashboard.stripe.com' . ($this->config->live() ? '' : '/test') . '/settings/tax';
     }
 
     /**
@@ -489,19 +719,38 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             return CallbackResult::ignored('event has no object');
         }
 
-        switch ($event['type'] ?? '') {
+        $type = (string) ($event['type'] ?? '');
+        if (str_starts_with($type, 'checkout.session.')) {
+            // A webhook body is in the endpoint's API version; the session is read again at the pinned one.
+            if ($this->sessionOrder($object, null) === null) {
+                return CallbackResult::ignored('not an order of this site');
+            }
+            $object = $this->api->session((string) $object['id']);
+            if (($object['id'] ?? null) !== ($event['data']['object']['id'] ?? null)) {
+                return CallbackResult::ignored('unexpected checkout session');
+            }
+        }
+
+        switch ($type) {
             case 'checkout.session.completed':
             case 'checkout.session.async_payment_succeeded':
                 return $this->fromSession($object, null);
 
             case 'checkout.session.async_payment_failed':
-                return $this->sessionFailed($object, 'payment failed');
+                return ($object['payment_status'] ?? '') === 'paid'
+                    ? CallbackResult::ignored('session is paid')
+                    : $this->sessionFailed($object, 'payment failed');
 
             case 'checkout.session.expired':
-                return $this->sessionFailed($object, 'checkout expired');
+                return ($object['status'] ?? '') === 'expired'
+                    ? $this->sessionFailed($object, 'checkout expired')
+                    : CallbackResult::ignored('session has not expired');
 
             case 'charge.refunded':
                 return $this->fromCharge($object);
+
+            case 'customer.tax_id.updated':
+                return $this->vat->updated($object);
 
             default:
                 return CallbackResult::ignored('event not handled');
@@ -531,15 +780,37 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
 
         $currency = strtoupper((string) ($session['currency'] ?? ''));
         $intent   = self::id($session['payment_intent'] ?? null);
+        $taxed    = self::taxed($session);
+        $net      = self::sessionNet($order, $session);
+        if ($taxed && $net === null) {
+            error_log('Stripe: session ' . (string) $session['id'] . ' for order #' . $order->getId() . ' has tax figures that do not add up to the order; not settled.');
+
+            return CallbackResult::ignored('tax figures do not add up to the order');
+        }
         if ($order->isPending()) {
             $this->rememberMode($order, $session['livemode'] ?? null);
+            $customer = self::id($session['customer'] ?? null);
+            if ($customer !== null && str_starts_with($customer, 'cus_')) {
+                $this->note($order->getId(), self::META_CUSTOMER, $customer);
+            }
+            $taxId = $this->rememberBuyer($order->getId(), $session['customer_details'] ?? null);
+            if ($taxId !== null) {
+                $status = $this->vat->statusFor($customer, $taxId);
+                if ($status !== null) {
+                    $this->note($order->getId(), self::META_VAT_STATUS, $status);
+                }
+            }
+            if ($taxed) {
+                $this->rememberTax($order->getId(), $session);
+            }
         }
 
-        // Stripe's own figures; core refuses them when they differ from the order.
+        // Without tax these are Stripe's own figures, and core refuses them when they differ from
+        // the order. With tax the net, checked above, is the order's amount.
         $paid = CallbackResult::paid(
             $order->getId(),
             $intent ?? (string) $session['id'],
-            Money::toMicros((int) ($session['amount_total'] ?? -1), $currency),
+            Money::toMicros($net ?? -1, $currency),
             $currency
         );
 
@@ -614,6 +885,139 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     }
 
     /**
+     * Whether the session went through Stripe Tax: it says how the price holds tax, or it has tax.
+     *
+     * @param array<string,mixed> $session
+     *
+     * @return bool
+     */
+    private static function taxed(array $session): bool
+    {
+        return isset($session['metadata']['tax']) || ($session['total_details']['amount_tax'] ?? 0) !== 0;
+    }
+
+    /**
+     * Stripe's net for a session in minor units: a taxed session's subtotal once its figures fit the
+     * order, else its total. Null when that is not an integer, or a taxed session does not fit.
+     *
+     * @param Order               $order
+     * @param array<string,mixed> $session
+     *
+     * @return int|null
+     */
+    private static function sessionNet(Order $order, array $session): ?int
+    {
+        if (self::taxed($session)) {
+            return self::taxAddsUp($order, $session) ? $session['amount_subtotal'] : null;
+        }
+        $total = $session['amount_total'] ?? null;
+
+        return is_int($total) ? $total : null;
+    }
+
+    /**
+     * Whether a taxed session's figures fit the order: the net is the order's amount, and the total
+     * is the net plus tax, or for a price that holds the tax, the net itself.
+     *
+     * @param Order               $order
+     * @param array<string,mixed> $session
+     *
+     * @return bool
+     */
+    private static function taxAddsUp(Order $order, array $session): bool
+    {
+        $behavior = $session['metadata']['tax'] ?? null;
+        $subtotal = $session['amount_subtotal'] ?? null;
+        $total    = $session['amount_total'] ?? null;
+        $tax      = $session['total_details']['amount_tax'] ?? null;
+        if (!in_array($behavior, array('exclusive', 'inclusive'), true) || !is_int($subtotal) || !is_int($total) || !is_int($tax) || $tax < 0) {
+            return false;
+        }
+        if (!self::sameAmount($order, $subtotal, $session['currency'] ?? null)) {
+            return false;
+        }
+
+        return $behavior === 'exclusive' ? $total === $subtotal + $tax : $total === $subtotal && $tax <= $total;
+    }
+
+    /**
+     * Note a taxed payment on the order: readable for the admin, and Stripe's figures in minor units.
+     *
+     * @param int                 $orderId
+     * @param array<string,mixed> $session Checked by taxAddsUp()
+     *
+     * @return void
+     */
+    private function rememberTax(int $orderId, array $session): void
+    {
+        $currency = strtoupper((string) $session['currency']);
+        $subtotal = (int) $session['amount_subtotal'];
+        $tax      = (int) $session['total_details']['amount_tax'];
+        $total    = (int) $session['amount_total'];
+        $net      = $session['metadata']['tax'] === 'inclusive' ? $subtotal - $tax : $subtotal;
+
+        $this->note($orderId, self::META_SUBTOTAL, $subtotal);
+        $this->note($orderId, self::META_TAX, $tax);
+        $this->note($orderId, self::META_TOTAL, $total);
+        $this->note($orderId, self::META_VAT_NET, self::format($net, $currency));
+        $this->note($orderId, self::META_VAT_AMOUNT, self::format($tax, $currency));
+        $this->note($orderId, self::META_VAT_TOTAL, self::format($total, $currency));
+    }
+
+    /**
+     * Note the business name and tax IDs the buyer gave at checkout, when they gave any.
+     *
+     * @param int   $orderId
+     * @param mixed $details The session's customer_details
+     *
+     * @return string|null the tax ID noted, such as "eu_vat EE123456789"
+     */
+    private function rememberBuyer(int $orderId, $details): ?string
+    {
+        if (!is_array($details)) {
+            return null;
+        }
+        $company = trim((string) ($details['business_name'] ?? ''));
+        if ($company !== '') {
+            $this->note($orderId, self::META_COMPANY, mb_substr($company, 0, 255));
+        }
+        $ids = array();
+        foreach (is_array($details['tax_ids'] ?? null) ? $details['tax_ids'] : array() as $id) {
+            if (is_array($id) && is_string($id['type'] ?? null) && is_string($id['value'] ?? null)) {
+                $ids[] = $id['type'] . ' ' . $id['value'];
+            }
+        }
+        if ($ids === array()) {
+            return null;
+        }
+        $text = mb_substr(implode(', ', $ids), 0, 255);
+        $this->note($orderId, self::META_VAT_ID, $text);
+
+        return $text;
+    }
+
+    /**
+     * Minor units as a plain amount with its currency, such as "11.99 USD".
+     *
+     * @param int    $minor
+     * @param string $currency
+     *
+     * @return string
+     */
+    private static function format(int $minor, string $currency): string
+    {
+        $decimals = Money::decimals($currency);
+        $sign     = $minor < 0 ? '-' : '';
+        $minor    = abs($minor);
+        if ($decimals === 0) {
+            return $sign . $minor . ' ' . $currency;
+        }
+        $unit = 10 ** $decimals;
+
+        return $sign . intdiv($minor, $unit) . '.' . str_pad((string) ($minor % $unit), $decimals, '0', STR_PAD_LEFT) . ' ' . $currency;
+    }
+
+    /**
      * Store the mode a payment was made in, for the dashboard link. Done before core settles,
      * since the result does not carry it; it is Stripe's own data and never changes money or status.
      *
@@ -624,15 +1028,28 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
      */
     private function rememberMode(Order $order, $livemode): void
     {
-        if (!is_bool($livemode)) {
-            return;
+        if (is_bool($livemode)) {
+            $this->note($order->getId(), self::META_LIVEMODE, $livemode);
         }
+    }
+
+    /**
+     * Store one of Stripe's own values on the order. A failure is logged and never stops a payment.
+     *
+     * @param int             $orderId
+     * @param string          $key
+     * @param bool|int|string $value
+     *
+     * @return void
+     */
+    private function note(int $orderId, string $key, $value): void
+    {
         try {
-            if (!$this->orders->setMeta($order->getId(), self::META_LIVEMODE, $livemode)) {
-                error_log('Stripe: could not store the mode on order #' . $order->getId());
+            if (!$this->orders->setMeta($orderId, $key, $value)) {
+                error_log('Stripe: could not store ' . $key . ' on order #' . $orderId);
             }
         } catch (Throwable $e) {
-            error_log('Stripe: could not store the mode on order #' . $order->getId() . ': ' . $e->getMessage());
+            error_log('Stripe: could not store ' . $key . ' on order #' . $orderId . ': ' . $e->getMessage());
         }
     }
 
@@ -647,7 +1064,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     private function sessionFailed(array $session, string $reason): CallbackResult
     {
         $order = $this->sessionOrder($session, null);
-        if ($order === null || !$this->sameMoney($order, $session['amount_total'] ?? null, $session['currency'] ?? null)) {
+        if ($order === null || !self::sameAmount($order, self::sessionNet($order, $session), $session['currency'] ?? null)) {
             return CallbackResult::ignored('not an order of this site');
         }
 
@@ -676,7 +1093,10 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             }
         }
 
-        if ($order === null || !$this->sameMoney($order, $charge['amount'] ?? null, $charge['currency'] ?? null)) {
+        // A taxed charge is the gross, which the order noted when it was paid.
+        $amount   = $charge['amount'] ?? null;
+        $currency = $charge['currency'] ?? null;
+        if ($order === null || !($order->meta(self::META_TOTAL) !== null ? self::sameGross($order, $amount, $currency) : self::sameAmount($order, $amount, $currency))) {
             return CallbackResult::ignored('not an order of this site');
         }
 
@@ -738,12 +1158,30 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
      *
      * @return bool
      */
-    private function sameMoney(Order $order, $minor, $currency): bool
+    private static function sameAmount(Order $order, $minor, $currency): bool
     {
         return is_int($minor)
             && is_string($currency)
             && strtoupper($currency) === strtoupper($order->getCurrency())
             && Money::toMicros($minor, $currency) === $order->getAmount();
+    }
+
+    /**
+     * Whether Stripe's amount and currency are what a taxed order was charged in all.
+     *
+     * @param Order $order
+     * @param mixed $minor
+     * @param mixed $currency
+     *
+     * @return bool
+     */
+    private static function sameGross(Order $order, $minor, $currency): bool
+    {
+        // META_TOTAL is only noted from this order's own session, once its tax figures fit the order.
+        return is_int($minor)
+            && is_string($currency)
+            && strtoupper($currency) === strtoupper($order->getCurrency())
+            && $minor === $order->meta(self::META_TOTAL);
     }
 
     /**

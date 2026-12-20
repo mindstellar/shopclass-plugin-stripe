@@ -122,6 +122,19 @@ if (!$guests) {
     check('which opens with the key it carries', osc_billing_can_view_order($order->getId()));
 }
 
+harness_section('the Stripe customer of a returning guest');
+
+if (!$guests) {
+    check('skipped: this core has no guest orders', true);
+} else {
+    $paid = $goods(0);
+    \mindstellar\billing\GuestOrders::remember($paid);
+    $store->setMeta($paid->getId(), StripeGateway::META_LIVEMODE, false);
+    $store->setMeta($paid->getId(), StripeGateway::META_CUSTOMER, 'cus_guest_int');
+    $next = $goods(0);
+    pin('a guest never reuses a saved customer, even with the same e-mail', null, $store->lastCustomer($next, false));
+}
+
 harness_section('an account order');
 
 $mine = $goods($tom);

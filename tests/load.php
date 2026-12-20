@@ -76,7 +76,7 @@ $names = array();
 foreach ($GLOBALS['__settings']['stripe']['groups'] as $group) {
     $names = array_merge($names, array_column($group['fields'], 'name'));
 }
-pin('its fields', array('mode', 'test_secret_key', 'test_webhook_secret', 'live_secret_key', 'live_webhook_secret', 'webhook_info', 'name', 'currencies'), $names);
+pin('its fields', array('mode', 'test_secret_key', 'test_webhook_secret', 'live_secret_key', 'live_webhook_secret', 'webhook_info', 'name', 'currencies', 'invoices', 'invoice_warning', 'automatic_tax', 'tax_status', 'tax_behavior', 'tax_code', 'company_details', 'tax_id_required'), $names);
 $secrets = array_filter($GLOBALS['__settings']['stripe']['groups'][0]['fields'], static fn ($f) => $f['type'] === 'secret');
 check('every secret is masked, so it is never drawn back', array_filter($secrets, static fn ($f) => empty($f['masked'])) === array());
 check('and a blank box keeps the stored one', array_filter($secrets, static fn ($f) => ($f['persist'])('') !== null) === array());

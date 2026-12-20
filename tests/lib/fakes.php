@@ -40,7 +40,9 @@ final class FakeHttp implements HttpClient
     {
         $this->requests[] = array('method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body);
         $path   = substr(strtok($url, '?'), strlen('https://api.stripe.com/v1/'));
-        $answer = $this->routes[$method . ' ' . $path] ?? array('status' => 404, 'body' => '{"error":{"message":"No such object"}}');
+        $held   = $method === 'GET' && str_starts_with($path, 'checkout/sessions/') ? ($GLOBALS['stripe_sessions'][substr($path, 18)] ?? null) : null;
+        $answer = $this->routes[$method . ' ' . $path]
+            ?? ($held !== null ? array('status' => 200, 'body' => json_encode($held)) : array('status' => 404, 'body' => '{"error":{"message":"No such object"}}'));
         if ($answer instanceof HttpException) {
             throw $answer;
         }
@@ -65,10 +67,10 @@ final class MemoryOrders implements OrderStore
 
     public array $emails = array();
 
-    public function add(int $amount = 9_990_000, string $currency = 'USD', ?string $ref = null, string $status = Order::STATUS_PENDING, string $gateway = 'stripe', string $date = '2026-01-01 00:00:00', array $meta = array()): Order
+    public function add(int $amount = 9_990_000, string $currency = 'USD', ?string $ref = null, string $status = Order::STATUS_PENDING, string $gateway = 'stripe', string $date = '2026-01-01 00:00:00', array $meta = array(), int $user = 7): Order
     {
         $id                = count($this->orders) + 1;
-        $this->orders[$id] = new Order($id, 7, $gateway, $ref, $amount, $currency, 100, $status, $meta, $date);
+        $this->orders[$id] = new Order($id, $user, $gateway, $ref, $amount, $currency, 100, $status, $meta, $date);
 
         return $this->orders[$id];
     }
@@ -145,6 +147,31 @@ final class MemoryOrders implements OrderStore
         return $this->emails[$userId] ?? null;
     }
 
+    /** @var array<int,int> micros core has refunded per order */
+    public array $refundedSoFar = array();
+
+    public function refunded(int $orderId): int
+    {
+        return $this->refundedSoFar[$orderId] ?? 0;
+    }
+
+    /** As CoreOrderStore: the account's orders, newest first; a guest gets none. */
+    public function lastCustomer(Order $order, bool $live): ?string
+    {
+        if ($order->getUserId() <= 0) {
+            return null;
+        }
+        foreach (array_reverse($this->orders) as $o) {
+            $same     = $o->getUserId() === $order->getUserId();
+            $customer = $same && $o->getGateway() === 'stripe' ? StripeGateway::savedCustomer($o, $live) : null;
+            if ($customer !== null) {
+                return $customer;
+            }
+        }
+
+        return null;
+    }
+
     public function set(int $id, string $status, ?string $ref): void
     {
         $o                 = $this->orders[$id];
@@ -164,6 +191,12 @@ function fake_config(array $over = array()): Config
         'currencies' => array(),
         'billing'    => 'USD',
         'admin'      => true,
+        'invoices'   => false,
+        'tax'        => false,
+        'behavior'   => 'exclusive',
+        'code'       => '',
+        'company'    => false,
+        'tax_id'     => false,
     );
     $admin = $v['admin'];
 
@@ -177,7 +210,13 @@ function fake_config(array $over = array()): Config
         SITE,
         static fn (int $id): string => 'https://shop.test/index.php?page=route&route=stripe-return&order=' . $id,
         'https://shop.test/buy',
-        static fn (): bool => $admin
+        static fn (): bool => $admin,
+        $v['invoices'],
+        $v['tax'],
+        $v['behavior'],
+        $v['code'],
+        $v['company'],
+        $v['tax_id']
     );
 }
 
@@ -229,8 +268,13 @@ function session(Order $order, array $over = array()): array
     );
 }
 
+/** An event. Stripe then holds a checkout session as the event shows it, unless a test routes that session itself. */
 function event(string $type, array $object, bool $live = false, string $id = 'evt_test_1'): array
 {
+    if (str_starts_with($type, 'checkout.session.') && is_string($object['id'] ?? null)) {
+        $GLOBALS['stripe_sessions'][$object['id']] = $object;
+    }
+
     return array('id' => $id, 'object' => 'event', 'type' => $type, 'livemode' => $live, 'data' => array('object' => $object));
 }
 

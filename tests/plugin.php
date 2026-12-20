@@ -119,8 +119,9 @@ Plugin::$factory = static fn (): StripeGateway => $gateway;
 Plugin::registerJobs();
 check('both job types have a handler', isset($GLOBALS['jobs'][Plugin::JOB_EVENT], $GLOBALS['jobs'][Plugin::JOB_RECONCILE]));
 
+$count = count($http->requests);
 ($GLOBALS['jobs'][Plugin::JOB_EVENT])(new Job(array('pk_i_id' => 1), array('event' => 'evt_x')));
-pin('the event job fetches that event from Stripe', 'https://api.stripe.com/v1/events/evt_x', end($http->requests)['url'] ?? null);
+pin('the event job fetches that event from Stripe', 'https://api.stripe.com/v1/events/evt_x', $http->requests[$count]['url'] ?? null);
 pin('and settles its order', Order::STATUS_PAID, $orders->find(1)->getStatus());
 check('the gateway was registered for the job', \mindstellar\billing\PaymentGatewayRegistry::getInstance()->get('stripe') === $gateway);
 

@@ -3,7 +3,7 @@
 Plugin Name: Stripe Payment
 Plugin URI: https://github.com/mindstellar/shopclass-plugin-stripe
 Description: Take card payments for shop orders and credit packages through Stripe Checkout. Buyers pay on Stripe's hosted page; a signed webhook marks the order paid. Refunds from the admin.
-Version: 0.2.1
+Version: 0.3.0-beta.1
 Author: Navjot Tomer (Mindstellar)
 Author URI: https://mindstellar.com
 Short Name: stripe
@@ -68,6 +68,9 @@ if (defined(PaymentGatewayRegistry::class . '::HOOK')) {
     osc_add_hook('init', array(Plugin::class, 'register'));
     osc_add_hook('init_billing_non_secure', array(Plugin::class, 'register'));
 }
+
+// The buyer's company, VAT number and tax on the admin order page; Shopclass 7.2 and later ask for them.
+osc_add_filter('admin_billing_order_details', array(Plugin::class, 'orderDetails'));
 
 // The buyer comes back here from Stripe Checkout.
 osc_add_route_hook(Plugin::ROUTE_RETURN, 'stripe/return/([0-9]+)', 'stripe/return/{order}');

@@ -31,6 +31,7 @@ Take card payments for shop orders and credit packages through [Stripe Checkout]
    - `checkout.session.async_payment_failed`
    - `checkout.session.expired`
    - `charge.refunded`
+   - `customer.tax_id.updated` (only with Company details on: the VAT number check)
 5. Copy the endpoint's signing secret (`whsec_…`) into Test webhook secret and save.
 6. Optional: set Name at checkout (default "Card (Stripe)") and Currencies (comma-separated codes; empty uses the site's currency, or the fees currency on a classifieds site).
 

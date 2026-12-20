@@ -6,7 +6,7 @@
  */
 
 /**
- * Writes languages/stripe.pot from every literal __('…', 'stripe') and _e('…', 'stripe').
+ * Writes languages/stripe.pot from every literal __('…', 'stripe'), _e('…', 'stripe') and _x('…', 'context', 'stripe').
  * Usage: php tools/make-pot.php
  */
 
@@ -21,13 +21,16 @@ foreach ($it as $file) {
 sort($files);
 
 $strings = array();
-$pattern = '/\b(?:__|_e)\(\s*\'((?:\\\\.|[^\'\\\\])*)\'\s*,\s*\'stripe\'\s*\)/';
+$str     = '\'((?:\\\\.|[^\'\\\\])*)\'';
+$pattern = '/\b(?:__|_e)\(\s*' . $str . '\s*,\s*\'stripe\'\s*\)|\b_x\(\s*' . $str . '\s*,\s*' . $str . '\s*,\s*\'stripe\'\s*\)/';
+$unescape = static fn (string $raw): string => str_replace(array("\\'", '\\\\'), array("'", '\\'), $raw);
 foreach ($files as $file) {
     foreach (file($root . '/' . $file) as $n => $line) {
-        if (preg_match_all($pattern, $line, $m)) {
-            foreach ($m[1] as $raw) {
-                $text             = str_replace(array("\\'", '\\\\'), array("'", '\\'), $raw);
-                $strings[$text][] = $file . ':' . ($n + 1);
+        if (preg_match_all($pattern, $line, $m, PREG_SET_ORDER)) {
+            foreach ($m as $hit) {
+                $context                                           = isset($hit[3]) && $hit[3] !== '' ? $unescape($hit[3]) : '';
+                $text                                              = $unescape($hit[1] !== '' ? $hit[1] : $hit[2]);
+                $strings[$context . "\x04" . $text][] = $file . ':' . ($n + 1);
             }
         }
     }
@@ -41,8 +44,9 @@ $out = "msgid \"\"\nmsgstr \"\"\n"
     . "\"MIME-Version: 1.0\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n"
     . "\"Content-Transfer-Encoding: 8bit\\n\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\"Language: \\n\"\n";
 ksort($strings);
-foreach ($strings as $text => $refs) {
-    $out .= "\n#: " . implode("\n#: ", array_unique($refs)) . "\nmsgid \"" . $esc($text) . "\"\nmsgstr \"\"\n";
+foreach ($strings as $key => $refs) {
+    [$context, $text] = explode("\x04", (string) $key, 2);
+    $out .= "\n#: " . implode("\n#: ", array_unique($refs)) . "\n" . ($context !== '' ? 'msgctxt "' . $esc($context) . "\"\n" : '') . "msgid \"" . $esc($text) . "\"\nmsgstr \"\"\n";
 }
 file_put_contents($root . '/languages/stripe.pot', $out);
 echo count($strings) . " strings\n";

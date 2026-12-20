@@ -373,6 +373,45 @@ final class Plugin
             . osc_esc_html(__('Stripe settings', 'stripe')) . '</a></div>';
     }
 
+    /**
+     * Rows for the admin order page: the buyer's company and VAT number, Stripe's check of it,
+     * and the tax figures. Only for Stripe orders; plain text, which core escapes.
+     *
+     * @param mixed $rows  list of array{label:string,value:string}
+     * @param mixed $order
+     *
+     * @return mixed the rows, with this order's added
+     */
+    public static function orderDetails($rows, $order = null)
+    {
+        if (!is_array($rows) || !$order instanceof Order || $order->getGateway() !== StripeGateway::ID) {
+            return $rows;
+        }
+        $text = static fn (string $key): string => is_string($order->meta($key)) ? trim($order->meta($key)) : '';
+
+        $vat = array();
+        foreach (array_filter(explode(', ', $text(StripeGateway::META_VAT_ID))) as $id) {
+            // Noted as "type value"; the admin needs only the number.
+            $vat[] = str_contains($id, ' ') ? substr($id, strpos($id, ' ') + 1) : $id;
+        }
+        $check = VatCheck::label($text(StripeGateway::META_VAT_STATUS));
+        $found = array(
+            array(__('Company', 'stripe'), $text(StripeGateway::META_COMPANY)),
+            array(__('VAT number', 'stripe'), implode(', ', $vat)),
+            array(__('VAT check', 'stripe'), $vat !== array() ? (string) $check : ''),
+            array(_x('Net', 'amount before VAT', 'stripe'), $text(StripeGateway::META_VAT_NET)),
+            array(__('VAT', 'stripe'), $text(StripeGateway::META_VAT_AMOUNT)),
+            array(__('Total', 'stripe'), $text(StripeGateway::META_VAT_TOTAL)),
+        );
+        foreach ($found as [$label, $value]) {
+            if ($value !== '') {
+                $rows[] = array('label' => $label, 'value' => $value);
+            }
+        }
+
+        return $rows;
+    }
+
     private static function homeUrl(): string
     {
         return function_exists('osc_home_url') ? osc_home_url() : osc_base_url();

@@ -72,6 +72,36 @@ final class CoreOrderStore implements OrderStore
         return $out;
     }
 
+    /** How many of the buyer's newest orders lastCustomer() reads. */
+    private const CUSTOMER_LOOKBACK = 20;
+
+    public function lastCustomer(Order $order, bool $live): ?string
+    {
+        if ($order->getUserId() <= 0) {
+            return null;
+        }
+        // Read through idx_user_status, as core's forUser() does.
+        $rows = osc_db_select(
+            'SELECT * FROM ' . DB_TABLE_PREFIX . 't_billing_order IGNORE INDEX FOR ORDER BY (PRIMARY) WHERE fk_i_user_id = ? AND s_gateway = ? ORDER BY pk_i_id DESC LIMIT ' . self::CUSTOMER_LOOKBACK,
+            array($order->getUserId(), StripeGateway::ID)
+        );
+
+        foreach ($rows as $row) {
+            $customer = StripeGateway::savedCustomer(Order::fromRow($row), $live);
+            if ($customer !== null) {
+                return $customer;
+            }
+        }
+
+        return null;
+    }
+
+    public function refunded(int $orderId): int
+    {
+        // Credit notes came with part refunds in Shopclass 7.1.
+        return class_exists('mindstellar\\billing\\DocumentStore') ? \mindstellar\billing\DocumentStore::refundedTotal($orderId) : 0;
+    }
+
     public function buyerEmail(int $userId): ?string
     {
         $user  = osc_db_table(DB_TABLE_PREFIX . 't_user')->where('pk_i_id', $userId)->first();

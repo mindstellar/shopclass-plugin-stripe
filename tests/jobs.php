@@ -22,8 +22,9 @@ $order   = $orders->add(9_990_000, 'USD', 'cs_test_abc1');
 harness_section('the event job');
 
 $http->on('GET', 'events/evt_test_1', 200, event('checkout.session.completed', session($order)));
-$r = $gateway->processEvent('evt_test_1');
-pin('the event is fetched from Stripe', 'https://api.stripe.com/v1/events/evt_test_1', end($http->requests)['url']);
+$count = count($http->requests);
+$r     = $gateway->processEvent('evt_test_1');
+pin('the event is fetched from Stripe', 'https://api.stripe.com/v1/events/evt_test_1', $http->requests[$count]['url']);
 pin('and settled through the same path as the webhook', CallbackResult::OUTCOME_PAID, $r->getOutcome());
 pin('once', 1, count($GLOBALS['settled']));
 
