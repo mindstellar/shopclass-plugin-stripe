@@ -155,4 +155,10 @@ pin('a part refund changes nothing', 'partial refund', $decide(event('charge.ref
 $untaxed = $orders->add(9_990_000, 'USD', 'pi_test_untaxed', Order::STATUS_PAID);
 pin('a gross on an order that noted no tax is refused', CallbackResult::OUTCOME_IGNORED, $decide(event('charge.refunded', array('payment_intent' => 'pi_test_untaxed', 'metadata' => array('order_id' => (string) $untaxed->getId(), 'site' => SITE)) + $charge))->getOutcome());
 
+harness_section('amounts as text');
+
+$format = new ReflectionMethod(StripeGateway::class, 'format');
+pin('cents under ten keep their leading zero', array('2.05 USD', '0.07 USD', '10.10 USD'), array($format->invoke(null, 205, 'USD'), $format->invoke(null, 7, 'USD'), $format->invoke(null, 1010, 'USD')));
+pin('a negative amount keeps its sign', array('-2.05 USD', '-100 JPY'), array($format->invoke(null, -205, 'USD'), $format->invoke(null, -100, 'JPY')));
+
 exit(harness_result());

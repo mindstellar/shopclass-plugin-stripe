@@ -14,6 +14,7 @@ require __DIR__ . '/lib/bootstrap.php';
 
 use mindstellar\billing\CallbackResult;
 use mindstellar\billing\Order;
+use mindstellar\stripe\Http\HttpException;
 use mindstellar\stripe\StripeGateway;
 use mindstellar\stripe\Verified;
 
@@ -108,5 +109,48 @@ $GLOBALS['input'] = array('', '');
 deliver(event('customer.tax_id.updated', $taxId('unverified'), false, 'evt_tax_1'));
 $r = $gateway->handleCallback(array());
 pin('a signed event Stripe cannot answer for is queued', array(array('evt_tax_1'), true), array($GLOBALS['queued'], $r->isRetryable()));
+
+harness_section('an order with several tax IDs');
+
+$http   = new FakeHttp();
+$orders = new MemoryOrders();
+$two    = array(StripeGateway::META_CUSTOMER => 'cus_a', StripeGateway::META_VAT_ID => 'eu_vat DE123456789, eu_vat FR000', StripeGateway::META_VAT_STATUS => 'pending');
+$multi  = $orders->add(9_990_000, 'USD', 'pi_5', Order::STATUS_PAID, 'stripe', '2026-01-01 00:00:00', $two);
+$gateway = fake_gateway($http, $orders);
+$decide  = static fn (array $event): CallbackResult => $gateway->handleCallback(array(StripeGateway::TRUSTED => Verified::event($event)));
+$status  = static fn (Order $order) => $orders->find($order->getId())->meta(StripeGateway::META_VAT_STATUS);
+$http->on('GET', 'customers/cus_a/tax_ids/txi_2', 200, $taxId('unverified', 'cus_a', 'FR000', 'txi_2'));
+$http->on('GET', 'checkout/sessions', 200, array('data' => array(session($multi, array('customer' => 'cus_a')))));
+$decide(event('customer.tax_id.updated', $taxId('unverified', 'cus_a', 'FR000', 'txi_2')));
+pin('an update for any one of its tax IDs reaches the order', 'unverified', $status($multi));
+
+$two_paid = $orders->add(9_990_000, 'USD', 'cs_test_abc9');
+$http->on('GET', 'customers/cus_a/tax_ids', 200, array('data' => array($taxId('verified', 'cus_a', 'FR000', 'txi_2'))));
+$decide(event('checkout.session.completed', session($two_paid, array('customer' => 'cus_a', 'customer_details' => array('tax_ids' => array(
+    array('type' => 'eu_vat', 'value' => 'DE123456789'),
+    array('type' => 'eu_vat', 'value' => 'FR000'),
+))))));
+pin('a payment with several tax IDs takes the status of one of them', 'verified', $status($two_paid));
+
+harness_section('Stripe fails or answers for another tax ID');
+
+$http   = new FakeHttp();
+$orders = new MemoryOrders();
+$order  = $orders->add(9_990_000, 'USD', 'pi_6', Order::STATUS_PAID, 'stripe', '2026-01-01 00:00:00', $two);
+$gateway = fake_gateway($http, $orders);
+$decide  = static fn (array $event): CallbackResult => $gateway->handleCallback(array(StripeGateway::TRUSTED => Verified::event($event)));
+$http->on('GET', 'customers/cus_a/tax_ids/txi_1', 500, array('error' => array('message' => 'Server error')));
+try {
+    $decide(event('customer.tax_id.updated', $taxId('verified')));
+    $thrown = false;
+} catch (HttpException) {
+    $thrown = true;
+}
+check('a server error reading the tax ID is thrown so the event is retried', $thrown);
+
+$http->on('GET', 'customers/cus_a/tax_ids/txi_1', 200, $taxId('verified', 'cus_a', 'FR000', 'txi_9'));
+$http->on('GET', 'checkout/sessions', 200, array('data' => array(session($order, array('customer' => 'cus_a')))));
+$r = $decide(event('customer.tax_id.updated', $taxId('verified')));
+pin('a tax ID with another id than the event is ignored', array('tax ID not checked by Stripe', 'pending'), array($r->getMessage(), $orders->find($order->getId())->meta(StripeGateway::META_VAT_STATUS)));
 
 exit(harness_result());
