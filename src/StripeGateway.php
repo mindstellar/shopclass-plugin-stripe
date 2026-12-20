@@ -56,6 +56,12 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     /** Order meta key for the buyer's tax IDs, such as "eu_vat EE123456789". */
     public const META_VAT_ID = 'vat_id';
 
+    /** Order meta key for Stripe's check of that tax ID: pending, verified, unverified or unavailable. */
+    public const META_VAT_STATUS = 'vat_id_status';
+
+    /** The check results Stripe reports for a tax ID. */
+    public const VAT_STATUSES = array('pending', 'verified', 'unverified', 'unavailable');
+
     /** Order meta key set once a payment for an order already closed has been refunded. */
     public const META_CLOSED_REFUND = 'stripe_closed_refund';
 
@@ -69,6 +75,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         'checkout.session.async_payment_failed',
         'checkout.session.expired',
         'charge.refunded',
+        'customer.tax_id.updated',
     );
 
     private StripeApi $api;
@@ -738,6 +745,9 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             case 'charge.refunded':
                 return $this->fromCharge($object);
 
+            case 'customer.tax_id.updated':
+                return $this->fromTaxId($object);
+
             default:
                 return CallbackResult::ignored('event not handled');
         }
@@ -779,7 +789,13 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             if ($customer !== null && str_starts_with($customer, 'cus_')) {
                 $this->note($order->getId(), self::META_CUSTOMER, $customer);
             }
-            $this->rememberBuyer($order->getId(), $session['customer_details'] ?? null);
+            $taxId = $this->rememberBuyer($order->getId(), $session['customer_details'] ?? null);
+            if ($taxId !== null) {
+                $status = $this->taxIdStatus($customer, $taxId);
+                if ($status !== null) {
+                    $this->note($order->getId(), self::META_VAT_STATUS, $status);
+                }
+            }
             if ($taxed) {
                 $this->rememberTax($order->getId(), $session);
             }
@@ -950,12 +966,12 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
      * @param int   $orderId
      * @param mixed $details The session's customer_details
      *
-     * @return void
+     * @return string|null the tax ID noted, such as "eu_vat EE123456789"
      */
-    private function rememberBuyer(int $orderId, $details): void
+    private function rememberBuyer(int $orderId, $details): ?string
     {
         if (!is_array($details)) {
-            return;
+            return null;
         }
         $company = trim((string) ($details['business_name'] ?? ''));
         if ($company !== '') {
@@ -967,9 +983,124 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
                 $ids[] = $id['type'] . ' ' . $id['value'];
             }
         }
-        if ($ids !== array()) {
-            $this->note($orderId, self::META_VAT_ID, mb_substr(implode(', ', $ids), 0, 255));
+        if ($ids === array()) {
+            return null;
         }
+        $text = mb_substr(implode(', ', $ids), 0, 255);
+        $this->note($orderId, self::META_VAT_ID, $text);
+
+        return $text;
+    }
+
+    /**
+     * Stripe's check of a tax ID the buyer gave: "pending" when Stripe cannot say yet, null when
+     * Stripe does not check that kind of ID. One request; a failure only means "pending".
+     *
+     * @param string|null $customer
+     * @param string      $taxId As rememberBuyer() notes it
+     *
+     * @return string|null
+     */
+    private function taxIdStatus(?string $customer, string $taxId): ?string
+    {
+        if ($customer === null || !str_starts_with($customer, 'cus_')) {
+            return 'pending';
+        }
+        try {
+            $list = $this->api->taxIds($customer)['data'] ?? null;
+        } catch (Throwable) {
+            return 'pending';
+        }
+        foreach (is_array($list) ? $list : array() as $item) {
+            if (is_array($item) && self::taxIdText($item) === $taxId) {
+                return self::checkOf($item);
+            }
+        }
+
+        return 'pending';
+    }
+
+    /**
+     * A tax ID Stripe has checked again. Read from Stripe, then noted on this site's orders that
+     * customer paid with that ID, found through the customer's checkout sessions at Stripe.
+     *
+     * @param array<string,mixed> $object The event's tax ID, trusted only for its ids
+     *
+     * @return CallbackResult
+     * @throws HttpException when Stripe cannot be reached or fails, so the event is retried
+     */
+    private function fromTaxId(array $object): CallbackResult
+    {
+        $id       = (string) ($object['id'] ?? '');
+        $customer = self::taxIdCustomer($object) ?? '';
+        if (!preg_match('/^txi_[A-Za-z0-9_]{1,250}$/D', $id) || !preg_match('/^cus_[A-Za-z0-9_]{1,250}$/D', $customer)) {
+            return CallbackResult::ignored('not a customer\'s tax ID');
+        }
+        try {
+            $taxId = $this->api->taxId($customer, $id);
+        } catch (HttpException $e) {
+            if ($e->getCode() === 404) {
+                return CallbackResult::ignored('no such tax ID');
+            }
+            throw $e;
+        }
+        $text   = self::taxIdText($taxId);
+        $status = self::checkOf($taxId);
+        if (($taxId['id'] ?? null) !== $id || self::taxIdCustomer($taxId) !== $customer || $text === null || $status === null) {
+            return CallbackResult::ignored('tax ID not checked by Stripe');
+        }
+
+        $sessions = $this->api->customerSessions($customer)['data'] ?? null;
+        $noted    = 0;
+        foreach (is_array($sessions) ? $sessions : array() as $session) {
+            $order = is_array($session) ? $this->sessionOrder($session, null) : null;
+            if ($order === null || $order->meta(self::META_CUSTOMER) !== $customer || $order->meta(self::META_VAT_ID) !== $text
+                || $order->meta(self::META_VAT_STATUS) === $status) {
+                continue;
+            }
+            $this->note($order->getId(), self::META_VAT_STATUS, $status);
+            $noted++;
+        }
+
+        return CallbackResult::ignored($noted === 0 ? 'no order to update' : 'tax ID check noted on ' . $noted . ' order(s)');
+    }
+
+    /**
+     * A tax ID as the order notes it, such as "eu_vat EE123456789".
+     *
+     * @param array<string,mixed> $taxId
+     *
+     * @return string|null
+     */
+    private static function taxIdText(array $taxId): ?string
+    {
+        return is_string($taxId['type'] ?? null) && is_string($taxId['value'] ?? null) ? $taxId['type'] . ' ' . $taxId['value'] : null;
+    }
+
+    /**
+     * The customer a tax ID belongs to. Newer API versions name it under owner as well.
+     *
+     * @param array<string,mixed> $taxId
+     *
+     * @return string|null
+     */
+    private static function taxIdCustomer(array $taxId): ?string
+    {
+        return self::id($taxId['customer'] ?? null) ?? self::id($taxId['owner']['customer'] ?? null);
+    }
+
+    /**
+     * Stripe's check of a tax ID, or null when Stripe does not check that kind.
+     *
+     * @param array<string,mixed> $taxId
+     *
+     * @return string|null
+     */
+    private static function checkOf(array $taxId): ?string
+    {
+        $status = $taxId['verification']['status'] ?? null;
+
+        return in_array($status, self::VAT_STATUSES, true) ? $status : null;
     }
 
     /**
