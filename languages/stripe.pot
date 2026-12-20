@@ -8,7 +8,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Language: \n"
 
-#: src/StripeGateway.php:1379
+#: src/StripeGateway.php:1272
 msgid "%d credits"
 msgstr ""
 
@@ -40,16 +40,12 @@ msgstr ""
 msgid "Card (Stripe)"
 msgstr ""
 
-#: src/StripeGateway.php:1343
+#: src/StripeGateway.php:1236
 msgid "Card payment could not be started. Please try again later."
 msgstr ""
 
 #: src/Plugin.php:305
 msgid "Check pending Stripe orders"
-msgstr ""
-
-#: src/Plugin.php:400
-msgid "Checking"
 msgstr ""
 
 #: settings.php:136
@@ -60,7 +56,7 @@ msgstr ""
 msgid "Comma-separated codes. Leave empty to use the site's currency (the fees currency on a classifieds site)."
 msgstr ""
 
-#: src/Plugin.php:404
+#: src/Plugin.php:399
 msgid "Company"
 msgstr ""
 
@@ -124,15 +120,11 @@ msgstr ""
 msgid "Name at checkout"
 msgstr ""
 
-#: src/Plugin.php:407
-msgid "Net"
-msgstr ""
-
-#: src/Plugin.php:401
+#: src/VatCheck.php:51
 msgid "Not available"
 msgstr ""
 
-#: src/Plugin.php:399
+#: src/VatCheck.php:49
 msgid "Not verified"
 msgstr ""
 
@@ -280,26 +272,36 @@ msgstr ""
 msgid "This should start with \"%s\""
 msgstr ""
 
-#: src/Plugin.php:409
+#: src/Plugin.php:404
 msgid "Total"
 msgstr ""
 
-#: src/Plugin.php:408
+#: src/Plugin.php:403
 msgid "VAT"
 msgstr ""
 
-#: src/Plugin.php:406
+#: src/Plugin.php:401
 msgid "VAT check"
 msgstr ""
 
-#: src/Plugin.php:405
+#: src/Plugin.php:400
 msgid "VAT number"
 msgstr ""
 
-#: src/Plugin.php:398
+#: src/VatCheck.php:48
 msgid "Verified"
 msgstr ""
 
 #: settings.php:125
 msgid "Webhook"
+msgstr ""
+
+#: src/VatCheck.php:50
+msgctxt "VAT check status"
+msgid "Pending"
+msgstr ""
+
+#: src/Plugin.php:402
+msgctxt "amount before VAT"
+msgid "Net"
 msgstr ""
