@@ -57,6 +57,11 @@ interface OrderStore
     public function buyerEmail(int $userId): ?string;
 
     /**
+     * Micros core has refunded on the order so far: the sum of its credit notes.
+     */
+    public function refunded(int $orderId): int;
+
+    /**
      * The Stripe customer saved on the account's newest Stripe order paid in this mode. A guest
      * gets none: anyone can type an e-mail, and reuse would show that customer's saved details.
      */

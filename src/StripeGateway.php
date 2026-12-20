@@ -372,8 +372,72 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         if ($minor === null || $minor === 0) {
             return CallbackResult::ignored('amount cannot be refunded in ' . strtoupper($order->getCurrency()));
         }
+        $minor = $this->grossPart($order, $amount, $minor);
+        if (is_string($minor)) {
+            return CallbackResult::ignored($minor);
+        }
 
         return $this->sendRefund($order, array('amount' => $minor, 'refund_key' => $key), 'refund-' . $key . '-' . $this->config->siteId, false);
+    }
+
+    /**
+     * What Stripe refunds for a part of core's net: the part itself on an untaxed order, else its
+     * share of the gross. The share is taken on the running total core has refunded, so the parts
+     * add up to exactly the gross and the part that ends the order takes all that is left of it.
+     *
+     * @param Order $order
+     * @param int   $amount Micros, core's net
+     * @param int   $minor  $amount in minor units
+     *
+     * @return int|string minor units to refund, or why it cannot be refunded
+     */
+    private function grossPart(Order $order, int $amount, int $minor): int|string
+    {
+        $subtotal = $order->meta('stripe_amount_subtotal');
+        $total    = $order->meta(self::META_TOTAL);
+        if ($subtotal === null && $total === null) {
+            return $minor;
+        }
+        $currency = strtoupper($order->getCurrency());
+        // Stripe charges these currencies in steps of 10 or 100 minor units.
+        $step = in_array($currency, Money::THREE_DECIMAL, true) ? 10 : (in_array($currency, Money::WHOLE_ONLY, true) ? 100 : 1);
+        if (!is_int($subtotal) || !is_int($total) || $subtotal <= 0 || $total < $subtotal
+            || $subtotal % $step !== 0 || $total % $step !== 0 || !self::sameAmount($order, $subtotal, $currency)) {
+            return 'the tax figures noted on this order do not match it';
+        }
+        $refunded = $this->orders->refunded($order->getId());
+        if ($refunded < 0 || $refunded + $amount > $order->getAmount()) {
+            return 'the refund must be more than 0 and at most what is left of the order';
+        }
+
+        $unit   = Money::toMicros($step, $currency);
+        $before = self::share(intdiv($refunded, $unit), intdiv($total, $step), intdiv($subtotal, $step));
+        $after  = self::share(intdiv($refunded + $amount, $unit), intdiv($total, $step), intdiv($subtotal, $step));
+        if ($before === null || $after === null || $after <= $before) {
+            return 'amount cannot be refunded in ' . $currency;
+        }
+
+        return ($after - $before) * $step;
+    }
+
+    /**
+     * $part * $total / $subtotal, rounded half up, or null when it does not fit in an integer.
+     *
+     * @param int $part
+     * @param int $total
+     * @param int $subtotal
+     *
+     * @return int|null
+     */
+    private static function share(int $part, int $total, int $subtotal): ?int
+    {
+        $rest  = ($part % $subtotal) * $total * 2 + $subtotal;
+        $share = intdiv($part, $subtotal) * $total;
+        if (!is_int($rest) || !is_int($share)) {
+            return null;
+        }
+
+        return $share + intdiv($rest, $subtotal * 2);
     }
 
     /**

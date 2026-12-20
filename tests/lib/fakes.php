@@ -147,6 +147,14 @@ final class MemoryOrders implements OrderStore
         return $this->emails[$userId] ?? null;
     }
 
+    /** @var array<int,int> micros core has refunded per order */
+    public array $refundedSoFar = array();
+
+    public function refunded(int $orderId): int
+    {
+        return $this->refundedSoFar[$orderId] ?? 0;
+    }
+
     /** As CoreOrderStore: the account's orders, newest first; a guest gets none. */
     public function lastCustomer(Order $order, bool $live): ?string
     {

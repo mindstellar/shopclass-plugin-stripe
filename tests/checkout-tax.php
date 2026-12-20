@@ -140,6 +140,10 @@ $throwing = new class () implements \mindstellar\stripe\OrderStore {
     {
         throw new RuntimeException('database is down');
     }
+    public function refunded(int $orderId): int
+    {
+        return 0;
+    }
 };
 $http  = new FakeHttp();
 $order = $throwing->inner->add();

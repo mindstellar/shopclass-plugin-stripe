@@ -12,7 +12,9 @@
 require __DIR__ . '/lib/bootstrap.php';
 
 use mindstellar\billing\CallbackResult;
+use mindstellar\billing\Order;
 use mindstellar\billing\PartialRefundableGateway;
+use mindstellar\stripe\StripeGateway;
 
 if (!interface_exists(PartialRefundableGateway::class)) {
     check('skipped: part refunds need Shopclass 7.1', true);
@@ -94,5 +96,49 @@ $old = $orders->add(9_990_000, 'USD', 'cs_test_old', 'paid');
 $http->on('GET', 'checkout/sessions/cs_test_old', 200, array('id' => 'cs_test_old', 'payment_intent' => 'pi_test_old'));
 $gateway->refundPart($old, 1_000_000, 'order:4:refund:1');
 pin('an order holding only a session id is refunded through its payment intent', 'pi_test_old', $http->lastParams()['payment_intent']);
+
+harness_section('taxed orders');
+
+$tax = static fn (int $subtotal, int $taxAmount, int $total): array => array(
+    'stripe_amount_subtotal' => $subtotal,
+    'stripe_amount_tax'      => $taxAmount,
+    StripeGateway::META_TOTAL => $total,
+);
+$sent = static function (Order $o, int $amount, string $key, int $refundedSoFar = 0) use ($gateway, $http, $orders) {
+    $orders->refundedSoFar[$o->getId()] = $refundedSoFar;
+    $count = count($http->requests);
+    $r     = $gateway->refundPart($o, $amount, $key);
+
+    return count($http->requests) > $count ? (int) $http->lastParams()['amount'] : $r->getMessage();
+};
+$http->on('POST', 'refunds', 200, array('id' => 're_t1', 'status' => 'succeeded'));
+
+$vat = $orders->add(100_000_000, 'USD', 'pi_test_vat', 'paid', 'stripe', '2026-01-01 00:00:00', $tax(10000, 2000, 12000));
+pin('100 + 20 VAT refunded as 60 then 40 refunds 72 then 48', array(7200, 4800), array(
+    $sent($vat, 60_000_000, 'order:5:refund:1'),
+    $sent($vat, 40_000_000, 'order:5:refund:2', 60_000_000),
+));
+$r = $gateway->refundPart($vat, 40_000_000, 'order:5:refund:2');
+pin('core still gets its own order back', array(CallbackResult::OUTCOME_REFUNDED, $vat->getId()), array($r->getOutcome(), $r->getOrderId()));
+
+$odd   = $orders->add(10_000_000, 'USD', 'pi_test_odd', 'paid', 'stripe', '2026-01-01 00:00:00', $tax(1000, 70, 1070));
+$parts = array($sent($odd, 3_330_000, 'order:6:refund:1'), $sent($odd, 3_330_000, 'order:6:refund:2', 3_330_000), $sent($odd, 3_340_000, 'order:6:refund:3', 6_660_000));
+pin('an odd split rounds each part', array(356, 357, 357), $parts);
+pin('and the parts sum to exactly the gross', 1070, array_sum($parts));
+
+$kwd = $orders->add(10_000_000, 'KWD', 'pi_test_kwd', 'paid', 'stripe', '2026-01-01 00:00:00', $tax(10000, 1500, 11500));
+pin('a three-decimal currency keeps Stripe\'s last digit 0', array(3830, 7670), array($sent($kwd, 3_330_000, 'order:7:refund:1'), $sent($kwd, 6_670_000, 'order:7:refund:2', 3_330_000)));
+
+$incl = $orders->add(9_990_000, 'USD', 'pi_test_incl', 'paid', 'stripe', '2026-01-01 00:00:00', $tax(999, 167, 999));
+pin('a price that holds the tax refunds the net as is', 500, $sent($incl, 5_000_000, 'order:8:refund:1'));
+
+$plain = $orders->add(9_990_000, 'USD', 'pi_test_plain', 'paid');
+pin('an untaxed order still refunds the net', 250, $sent($plain, 2_500_000, 'order:9:refund:1', 5_000_000));
+
+$broken = $orders->add(9_990_000, 'USD', 'pi_test_broken', 'paid', 'stripe', '2026-01-01 00:00:00', array(StripeGateway::META_TOTAL => 1199));
+pin('a taxed order missing its net is refused before Stripe is asked', 'the tax figures noted on this order do not match it', $sent($broken, 1_000_000, 'order:10:refund:1'));
+$other = $orders->add(9_990_000, 'USD', 'pi_test_other', 'paid', 'stripe', '2026-01-01 00:00:00', $tax(1000, 200, 1200));
+pin('so is one whose net is not the order amount', 'the tax figures noted on this order do not match it', $sent($other, 1_000_000, 'order:11:refund:1'));
+pin('more than is left is refused before Stripe is asked', 'the refund must be more than 0 and at most what is left of the order', $sent($vat, 50_000_000, 'order:5:refund:3', 60_000_000));
 
 exit(harness_result());

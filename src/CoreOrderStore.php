@@ -96,6 +96,12 @@ final class CoreOrderStore implements OrderStore
         return null;
     }
 
+    public function refunded(int $orderId): int
+    {
+        // Credit notes came with part refunds in Shopclass 7.1.
+        return class_exists('mindstellar\\billing\\DocumentStore') ? \mindstellar\billing\DocumentStore::refundedTotal($orderId) : 0;
+    }
+
     public function buyerEmail(int $userId): ?string
     {
         $user  = osc_db_table(DB_TABLE_PREFIX . 't_user')->where('pk_i_id', $userId)->first();
