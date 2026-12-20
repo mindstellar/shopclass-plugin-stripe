@@ -29,6 +29,12 @@ final class Config
      * @param Closure  $returnUrl       fn(int $orderId): string
      * @param string   $cancelUrl       Where a buyer who backs out lands
      * @param Closure|null $isAdmin     fn(): bool, whether an admin is signed in; test mode is offered only to them
+     * @param bool     $invoices        Stripe makes an invoice for each payment
+     * @param bool     $automaticTax    Stripe Tax works out the tax at checkout
+     * @param string   $taxBehavior     'exclusive' or 'inclusive'; read only with $automaticTax
+     * @param string   $taxCode         A Stripe product tax code, or ''; read only with $automaticTax
+     * @param bool     $companyDetails  Ask for a billing address, a business name and a tax ID
+     * @param bool     $taxIdRequired   Make the tax ID required where Stripe supports it; read only with $companyDetails
      */
     public function __construct(
         public string $mode,
@@ -40,7 +46,13 @@ final class Config
         public string $siteId,
         public Closure $returnUrl,
         public string $cancelUrl,
-        public ?Closure $isAdmin = null
+        public ?Closure $isAdmin = null,
+        public bool $invoices = false,
+        public bool $automaticTax = false,
+        public string $taxBehavior = 'exclusive',
+        public string $taxCode = '',
+        public bool $companyDetails = false,
+        public bool $taxIdRequired = false
     ) {
     }
 
@@ -51,7 +63,9 @@ final class Config
      */
     public static function fromSettings(): self
     {
-        $mode = self::value('mode') === 'live' ? 'live' : 'test';
+        $mode    = self::value('mode') === 'live' ? 'live' : 'test';
+        $tax     = (bool) self::value('automatic_tax');
+        $company = (bool) self::value('company_details');
 
         return new self(
             $mode,
@@ -66,8 +80,26 @@ final class Config
             // Core 7.1 also sees an admin on the site's own API calls; older cores only on pages.
             static fn (): bool => function_exists('osc_admin_is_browsing')
                 ? osc_admin_is_browsing()
-                : (function_exists('osc_is_admin_user_logged_in') && (bool) osc_is_admin_user_logged_in())
+                : (function_exists('osc_is_admin_user_logged_in') && (bool) osc_is_admin_user_logged_in()),
+            (bool) self::value('invoices'),
+            $tax,
+            $tax && self::value('tax_behavior') === 'inclusive' ? 'inclusive' : 'exclusive',
+            $tax && self::isTaxCode((string) self::value('tax_code')) ? (string) self::value('tax_code') : '',
+            $company,
+            $company && (bool) self::value('tax_id_required')
         );
+    }
+
+    /**
+     * Whether $code is a Stripe product tax code: txcd_ and 8 digits.
+     *
+     * @param string $code
+     *
+     * @return bool
+     */
+    public static function isTaxCode(string $code): bool
+    {
+        return (bool) preg_match('/^txcd_[0-9]{8}$/D', $code);
     }
 
     /**

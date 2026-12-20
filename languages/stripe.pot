@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Stripe Payment 0.2.0\n"
+"Project-Id-Version: Stripe Payment 0.2.1\n"
 "Report-Msgid-Bugs-To: https://github.com/mindstellar/shopclass-plugin-stripe/issues\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -8,115 +8,167 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Language: \n"
 
-#: src/StripeGateway.php:677
+#: src/StripeGateway.php:850
 msgid "%d credits"
 msgstr ""
 
-#: src/Plugin.php:271
+#: src/Plugin.php:338
 msgid "A Stripe payment could not be recorded after several tries."
 msgstr ""
 
-#: settings.php:68
+#: settings.php:188
+msgid "A tax code is txcd_ followed by 8 digits"
+msgstr ""
+
+#: settings.php:80
 msgid "Account"
 msgstr ""
 
-#: settings.php:105
+#: settings.php:195
+msgid "Ask buyers for a billing address, a business name and a tax ID (such as a VAT number) at checkout."
+msgstr ""
+
+#: settings.php:70
+msgid "Billing settings"
+msgstr ""
+
+#: settings.php:202
+msgid "Buyers in countries where Stripe can collect a tax ID must enter one to pay."
+msgstr ""
+
+#: settings.php:117
 msgid "Card (Stripe)"
 msgstr ""
 
-#: src/StripeGateway.php:658
+#: src/StripeGateway.php:814
 msgid "Card payment could not be started. Please try again later."
 msgstr ""
 
-#: src/Plugin.php:238
+#: src/Plugin.php:305
 msgid "Check pending Stripe orders"
 msgstr ""
 
-#: settings.php:99
+#: settings.php:111
 msgid "Checkout"
 msgstr ""
 
-#: settings.php:114
+#: settings.php:126
 msgid "Comma-separated codes. Leave empty to use the site's currency (the fees currency on a classifieds site)."
 msgstr ""
 
-#: settings.php:112
+#: settings.php:194
+msgid "Company details"
+msgstr ""
+
+#: settings.php:124
 msgid "Currencies"
 msgstr ""
 
-#: settings.php:93
+#: settings.php:105
 msgid "Endpoint URL"
 msgstr ""
 
-#: src/Plugin.php:273
+#: src/Plugin.php:340
 msgid "Error: %s"
 msgstr ""
 
-#: settings.php:81
+#: settings.php:172
+msgid "Exclude tax: Stripe adds tax on top of the price"
+msgstr ""
+
+#: settings.php:93
 msgid "From Developers > API keys, with \"Viewing test data\" on. Leave blank to keep the saved key."
 msgstr ""
 
-#: settings.php:83
+#: settings.php:95
 msgid "From Developers > API keys. A restricted key needs write access to Checkout Sessions and Refunds, and read access to Events and PaymentIntents."
 msgstr ""
 
-#: settings.php:54
+#: settings.php:55
 msgid "In Stripe, open Developers > Webhooks, add an endpoint with this URL, and select these events:"
 msgstr ""
 
-#: settings.php:77
+#: settings.php:173
+msgid "Include tax: the price already holds the tax"
+msgstr ""
+
+#: settings.php:145
+msgid "Invoices and tax"
+msgstr ""
+
+#: settings.php:89
 msgid "Live"
 msgstr ""
 
-#: settings.php:83
+#: settings.php:95
 msgid "Live secret key"
 msgstr ""
 
-#: settings.php:84
+#: settings.php:96
 msgid "Live webhook secret"
 msgstr ""
 
-#: settings.php:73
+#: settings.php:85
 msgid "Mode"
 msgstr ""
 
-#: settings.php:104
+#: settings.php:116
 msgid "Name at checkout"
 msgstr ""
 
-#: src/Plugin.php:203
+#: settings.php:183
+msgid "Optional. The Stripe tax code for what you sell, such as txcd_20030000 for general services. Leave empty to use the default in your Stripe tax settings."
+msgstr ""
+
+#: src/Plugin.php:270
 msgid "Order #%d is paid."
 msgstr ""
 
-#: src/Plugin.php:210
+#: src/Plugin.php:277
 msgid "Order #%d was not paid."
 msgstr ""
 
-#: src/Plugin.php:208
+#: src/Plugin.php:275
 msgid "Payment for order #%d is processing. Credits are added once Stripe confirms it."
 msgstr ""
 
-#: src/Plugin.php:206
+#: src/Plugin.php:273
 msgid "Payment for order #%d received. Credits added."
 msgstr ""
 
-#: src/Plugin.php:205
+#: src/Plugin.php:272
 msgid "Payment received for order #%d."
 msgstr ""
 
-#: src/Plugin.php:235
+#: settings.php:170
+msgid "Prices"
+msgstr ""
+
+#: settings.php:181
+msgid "Product tax code"
+msgstr ""
+
+#: src/Plugin.php:302
 msgid "Record a Stripe payment"
 msgstr ""
 
-#: src/Plugin.php:274
+#: settings.php:201
+msgid "Require a tax ID"
+msgstr ""
+
+#: src/Plugin.php:341
 msgid "Retry it under Tools > System info > Jobs (job #%d), and check the order in Billing > Orders."
 msgstr ""
 
-#: settings.php:64
+#: settings.php:68
+msgid "Shopclass also issues numbered invoices, so each buyer gets two invoices for one payment. Turn off \"Issue numbered invoices\" in the billing settings, or turn off Stripe invoices here."
+msgstr ""
+
+#: settings.php:76
 msgid "Stripe"
 msgstr ""
 
-#: settings.php:62
+#: settings.php:74
 msgid "Stripe Payment"
 msgstr ""
 
@@ -124,66 +176,82 @@ msgstr ""
 msgid "Stripe Payment needs a newer Shopclass 6.4.0 and is switched off. Update Shopclass to use it."
 msgstr ""
 
-#: settings.php:123
+#: settings.php:163
+msgid "Stripe Tax"
+msgstr ""
+
+#: settings.php:135
 msgid "Stripe does not take \"%s\""
 msgstr ""
 
-#: src/Plugin.php:272
+#: src/Plugin.php:339
 msgid "Stripe event: %s"
 msgstr ""
 
-#: src/Plugin.php:304
+#: settings.php:150
+msgid "Stripe invoices"
+msgstr ""
+
+#: src/Plugin.php:371
 msgid "Stripe is in test mode: no real money is taken. Switch to live mode before the site takes payments."
 msgstr ""
 
-#: src/Plugin.php:306
+#: settings.php:151
+msgid "Stripe makes an invoice for each payment. Buyers get it by e-mail when customer e-mails are on in your Stripe dashboard."
+msgstr ""
+
+#: src/Plugin.php:373
 msgid "Stripe settings"
 msgstr ""
 
-#: src/Plugin.php:285
+#: settings.php:164
+msgid "Stripe works out the tax at checkout from the buyer's address. Turn on Stripe Tax and add your tax registrations in the Stripe dashboard first."
+msgstr ""
+
+#: src/Plugin.php:352
 msgid "Stripe: a payment needs checking"
 msgstr ""
 
-#: settings.php:65
+#: settings.php:77
 msgid "Take card payments for credit packages through Stripe Checkout. Buyers pay on a page hosted by Stripe, so no card data reaches this site."
 msgstr ""
 
-#: settings.php:76
+#: settings.php:88
 msgid "Test"
 msgstr ""
 
-#: settings.php:74
+#: settings.php:86
 msgid "Test mode uses your test keys and Stripe's test cards. No real money moves."
 msgstr ""
 
-#: settings.php:81
+#: settings.php:93
 msgid "Test secret key"
 msgstr ""
 
-#: settings.php:82
+#: settings.php:94
 msgid "Test webhook secret"
 msgstr ""
 
-#: src/Plugin.php:165
+#: src/Plugin.php:173
 msgid "That order is not available."
 msgstr ""
 
-#: settings.php:84
+#: settings.php:96
 msgid "The signing secret of your live webhook endpoint. Leave blank to keep the saved one."
 msgstr ""
 
-#: settings.php:82
+#: settings.php:94
 msgid "The signing secret of your test webhook endpoint. Leave blank to keep the saved one."
 msgstr ""
 
-#: settings.php:58
+#: settings.php:59
 msgid "Then copy the endpoint's signing secret into the webhook secret field for the same mode."
 msgstr ""
 
-#: settings.php:47
+#: settings.php:48
 msgid "This should start with \"%s\""
 msgstr ""
 
-#: settings.php:88
+#: settings.php:100
 msgid "Webhook"
 msgstr ""

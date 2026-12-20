@@ -9,6 +9,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+use mindstellar\stripe\Config;
 use mindstellar\stripe\Money;
 use mindstellar\stripe\Plugin;
 use mindstellar\stripe\StripeGateway;
@@ -56,6 +57,17 @@ $webhook = static function (): void {
         echo '<li><code>' . osc_esc_html($event) . '</code></li>';
     }
     echo '</ul><p>' . osc_esc_html(__('Then copy the endpoint\'s signing secret into the webhook secret field for the same mode.', 'stripe')) . '</p>';
+};
+
+// Core 7.1 and later issue their own numbered invoices; one payment should not get two.
+$invoiceWarning = static function (): void {
+    if (!(bool) osc_settings_value(Plugin::PAGE, 'invoices') || !class_exists('mindstellar\\billing\\Invoices') || !\mindstellar\billing\Invoices::enabled()) {
+        return;
+    }
+    echo '<div class="flashmessage flashmessage-warning" role="status">'
+        . osc_esc_html(__('Shopclass also issues numbered invoices, so each buyer gets two invoices for one payment. Turn off "Issue numbered invoices" in the billing settings, or turn off Stripe invoices here.', 'stripe'))
+        . ' <a href="' . osc_esc_html(osc_admin_base_url(true) . '?page=settings&action=billing') . '">'
+        . osc_esc_html(__('Billing settings', 'stripe')) . '</a></div>';
 };
 
 return array(
@@ -126,6 +138,70 @@ return array(
 
                         return null;
                     },
+                ),
+            ),
+        ),
+        array(
+            'title'  => __('Invoices and tax', 'stripe'),
+            'fields' => array(
+                array(
+                    'type'    => 'checkbox',
+                    'name'    => 'invoices',
+                    'label'   => __('Stripe invoices', 'stripe'),
+                    'help'    => __('Stripe makes an invoice for each payment. Buyers get it by e-mail when customer e-mails are on in your Stripe dashboard.', 'stripe'),
+                    'default' => false,
+                ),
+                array(
+                    'type'   => 'custom',
+                    'name'   => 'invoice_warning',
+                    'label'  => '',
+                    'render' => $invoiceWarning,
+                ),
+                array(
+                    'type'    => 'checkbox',
+                    'name'    => 'automatic_tax',
+                    'label'   => __('Stripe Tax', 'stripe'),
+                    'help'    => __('Stripe works out the tax at checkout from the buyer\'s address. Turn on Stripe Tax and add your tax registrations in the Stripe dashboard first.', 'stripe'),
+                    'default' => false,
+                ),
+                array(
+                    'type'    => 'radio',
+                    'name'    => 'tax_behavior',
+                    'label'   => __('Prices', 'stripe'),
+                    'options' => array(
+                        'exclusive' => __('Exclude tax: Stripe adds tax on top of the price', 'stripe'),
+                        'inclusive' => __('Include tax: the price already holds the tax', 'stripe'),
+                    ),
+                    'default' => 'exclusive',
+                    'depends' => 'automatic_tax',
+                ),
+                array(
+                    'type'        => 'text',
+                    'name'        => 'tax_code',
+                    'label'       => __('Product tax code', 'stripe'),
+                    'placeholder' => 'txcd_20030000',
+                    'help'        => __('Optional. The Stripe tax code for what you sell, such as txcd_20030000 for general services. Leave empty to use the default in your Stripe tax settings.', 'stripe'),
+                    'maxlength'   => 13,
+                    'depends'     => 'automatic_tax',
+                    'sanitize'    => static fn ($value) => strtolower(trim((string) $value)),
+                    'validate'    => static function ($value) {
+                        return $value === '' || Config::isTaxCode((string) $value) ? null : __('A tax code is txcd_ followed by 8 digits', 'stripe');
+                    },
+                ),
+                array(
+                    'type'    => 'checkbox',
+                    'name'    => 'company_details',
+                    'label'   => __('Company details', 'stripe'),
+                    'help'    => __('Ask buyers for a billing address, a business name and a tax ID (such as a VAT number) at checkout.', 'stripe'),
+                    'default' => false,
+                ),
+                array(
+                    'type'    => 'checkbox',
+                    'name'    => 'tax_id_required',
+                    'label'   => __('Require a tax ID', 'stripe'),
+                    'help'    => __('Buyers in countries where Stripe can collect a tax ID must enter one to pay.', 'stripe'),
+                    'default' => false,
+                    'depends' => 'company_details',
                 ),
             ),
         ),
