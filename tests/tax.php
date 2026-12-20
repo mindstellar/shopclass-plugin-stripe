@@ -39,6 +39,11 @@ $taxed = static function (Order $order, string $behavior, int $tax, int $total, 
     ));
 };
 
+pin('the order meta keys stay the ones already stored on orders', array('stripe_amount_subtotal', 'stripe_amount_tax', 'stripe_amount_total', 'vat_net', 'vat_amount', 'vat_total', 'company', 'vat_id'), array(
+    StripeGateway::META_SUBTOTAL, StripeGateway::META_TAX, StripeGateway::META_TOTAL, StripeGateway::META_VAT_NET,
+    StripeGateway::META_VAT_AMOUNT, StripeGateway::META_VAT_TOTAL, StripeGateway::META_COMPANY, StripeGateway::META_VAT_ID,
+));
+
 harness_section('checkout');
 
 $order = $orders->add(9_990_000, 'USD');
@@ -54,13 +59,13 @@ $r     = $decide(event('checkout.session.completed', $taxed($order, 'exclusive',
 pin('a payment of net plus tax settles', CallbackResult::OUTCOME_PAID, $r->getOutcome());
 pin('core gets the net, the order\'s own amount', array(9_990_000, 'USD'), array($r->getAmount(), $r->getCurrency()));
 $saved = $orders->find($order->getId());
-pin('the order notes the net, tax and total', array('9.99 USD', '2.00 USD', '11.99 USD'), array($saved->meta('vat_net'), $saved->meta('vat_amount'), $saved->meta('vat_total')));
-pin('and Stripe\'s figures in cents', array(999, 200, 1199), array($saved->meta('stripe_amount_subtotal'), $saved->meta('stripe_amount_tax'), $saved->meta('stripe_amount_total')));
+pin('the order notes the net, tax and total', array('9.99 USD', '2.00 USD', '11.99 USD'), array($saved->meta(StripeGateway::META_VAT_NET), $saved->meta(StripeGateway::META_VAT_AMOUNT), $saved->meta(StripeGateway::META_VAT_TOTAL)));
+pin('and Stripe\'s figures in cents', array(999, 200, 1199), array($saved->meta(StripeGateway::META_SUBTOTAL), $saved->meta(StripeGateway::META_TAX), $saved->meta(StripeGateway::META_TOTAL)));
 
 $zero = $orders->add(9_990_000, 'USD', 'cs_test_z');
 $r    = $decide(event('checkout.session.completed', $taxed($zero, 'exclusive', 0, 999)));
 pin('no tax due (a reverse charge) settles too', array(CallbackResult::OUTCOME_PAID, 9_990_000), array($r->getOutcome(), $r->getAmount()));
-pin('noting a tax of nothing', '0.00 USD', $orders->find($zero->getId())->meta('vat_amount'));
+pin('noting a tax of nothing', '0.00 USD', $orders->find($zero->getId())->meta(StripeGateway::META_VAT_AMOUNT));
 
 harness_section('figures that do not add up are refused');
 
@@ -81,7 +86,7 @@ foreach ($cases as $label => [$behavior, $tax, $total, $over]) {
     }
     $r = $decide(event('checkout.session.completed', $taxed($o, $behavior, $tax, $total, $over)));
     pin($label, CallbackResult::OUTCOME_IGNORED, $r->getOutcome());
-    pin('and nothing is noted on the order', array(null, null), array($orders->find($o->getId())->meta('vat_total'), $orders->find($o->getId())->meta('stripe_amount_total')));
+    pin('and nothing is noted on the order', array(null, null), array($orders->find($o->getId())->meta(StripeGateway::META_VAT_TOTAL), $orders->find($o->getId())->meta(StripeGateway::META_TOTAL)));
 }
 $o = $orders->add(9_990_000, 'USD', 'cs_test_t');
 pin('the reason is given', 'tax figures do not add up to the order', $decide(event('checkout.session.completed', $taxed($o, 'exclusive', 200, 1100)))->getMessage());
@@ -92,11 +97,11 @@ $order = $orders->add(9_990_000, 'USD', 'cs_test_i');
 $r     = $decide(event('checkout.session.completed', $taxed($order, 'inclusive', 167, 999)));
 pin('a payment of the price, tax inside, settles', array(CallbackResult::OUTCOME_PAID, 9_990_000), array($r->getOutcome(), $r->getAmount()));
 $saved = $orders->find($order->getId());
-pin('the order notes the net, tax and total', array('8.32 USD', '1.67 USD', '9.99 USD'), array($saved->meta('vat_net'), $saved->meta('vat_amount'), $saved->meta('vat_total')));
+pin('the order notes the net, tax and total', array('8.32 USD', '1.67 USD', '9.99 USD'), array($saved->meta(StripeGateway::META_VAT_NET), $saved->meta(StripeGateway::META_VAT_AMOUNT), $saved->meta(StripeGateway::META_VAT_TOTAL)));
 
 $yen = $orders->add(1_000_000_000, 'JPY', 'cs_test_y');
 $r   = $decide(event('checkout.session.completed', $taxed($yen, 'exclusive', 100, 1100, array('currency' => 'jpy', 'amount_subtotal' => 1000))));
-pin('a zero-decimal currency', array(CallbackResult::OUTCOME_PAID, 1_000_000_000, '100 JPY', '1100 JPY'), array($r->getOutcome(), $r->getAmount(), $orders->find($yen->getId())->meta('vat_amount'), $orders->find($yen->getId())->meta('vat_total')));
+pin('a zero-decimal currency', array(CallbackResult::OUTCOME_PAID, 1_000_000_000, '100 JPY', '1100 JPY'), array($r->getOutcome(), $r->getAmount(), $orders->find($yen->getId())->meta(StripeGateway::META_VAT_AMOUNT), $orders->find($yen->getId())->meta(StripeGateway::META_VAT_TOTAL)));
 
 harness_section('company details');
 
@@ -108,18 +113,18 @@ $decide(event('checkout.session.completed', $taxed($order, 'exclusive', 0, 999, 
     'tax_ids'       => array(array('type' => 'eu_vat', 'value' => 'EE123456789')),
 )))));
 $saved = $orders->find($order->getId());
-pin('the business name and tax ID are noted', array('Acme OÜ', 'eu_vat EE123456789'), array($saved->meta('company'), $saved->meta('vat_id')));
+pin('the business name and tax ID are noted', array('Acme OÜ', 'eu_vat EE123456789'), array($saved->meta(StripeGateway::META_COMPANY), $saved->meta(StripeGateway::META_VAT_ID)));
 
 $plain = $orders->add(9_990_000, 'USD', 'cs_test_p');
 $decide(event('checkout.session.completed', session($plain, array('customer_details' => array('email' => 'buyer@example.test', 'tax_ids' => array())))));
-pin('none when the buyer gave none', array(null, null), array($orders->find($plain->getId())->meta('company'), $orders->find($plain->getId())->meta('vat_id')));
+pin('none when the buyer gave none', array(null, null), array($orders->find($plain->getId())->meta(StripeGateway::META_COMPANY), $orders->find($plain->getId())->meta(StripeGateway::META_VAT_ID)));
 
 harness_section('no tax: as before');
 
 $order = $orders->add(9_990_000, 'USD', 'cs_test_n');
 $r     = $decide(event('checkout.session.completed', session($order, array('amount_subtotal' => 999, 'total_details' => array('amount_tax' => 0)))));
 pin('Stripe\'s total goes to core', array(CallbackResult::OUTCOME_PAID, 9_990_000), array($r->getOutcome(), $r->getAmount()));
-pin('and no tax is noted', array(null, null, null), array($orders->find($order->getId())->meta('vat_total'), $orders->find($order->getId())->meta('stripe_amount_total'), $orders->find($order->getId())->meta('vat_net')));
+pin('and no tax is noted', array(null, null, null), array($orders->find($order->getId())->meta(StripeGateway::META_VAT_TOTAL), $orders->find($order->getId())->meta(StripeGateway::META_TOTAL), $orders->find($order->getId())->meta(StripeGateway::META_VAT_NET)));
 $short = $orders->add(9_990_000, 'USD', 'cs_test_s');
 pin('a different total still goes to core as Stripe\'s figure, for core to refuse', 10_000, $decide(event('checkout.session.completed', session($short, array('amount_total' => 1))))->getAmount());
 
@@ -140,7 +145,7 @@ pin('so is one whose tax does not add up, as for a payment', CallbackResult::OUT
 
 harness_section('a refund of the gross');
 
-$paid = $orders->add(9_990_000, 'USD', 'pi_test_tax', Order::STATUS_PAID, 'stripe', '2026-01-01 00:00:00', array('stripe_amount_total' => 1199));
+$paid = $orders->add(9_990_000, 'USD', 'pi_test_tax', Order::STATUS_PAID, 'stripe', '2026-01-01 00:00:00', array(StripeGateway::META_TOTAL => 1199));
 $charge = array('id' => 'ch_t', 'object' => 'charge', 'amount' => 1199, 'amount_refunded' => 1199, 'currency' => 'usd', 'refunded' => true, 'payment_intent' => 'pi_test_tax', 'metadata' => array('order_id' => (string) $paid->getId(), 'site' => SITE, 'tax' => 'exclusive'));
 $r      = $decide(event('charge.refunded', $charge));
 pin('a full refund of net plus tax refunds the order', array(CallbackResult::OUTCOME_REFUNDED, $paid->getId()), array($r->getOutcome(), $r->getOrderId()));

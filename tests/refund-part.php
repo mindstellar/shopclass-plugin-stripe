@@ -100,9 +100,9 @@ pin('an order holding only a session id is refunded through its payment intent',
 harness_section('taxed orders');
 
 $tax = static fn (int $subtotal, int $taxAmount, int $total): array => array(
-    'stripe_amount_subtotal' => $subtotal,
-    'stripe_amount_tax'      => $taxAmount,
-    StripeGateway::META_TOTAL => $total,
+    StripeGateway::META_SUBTOTAL => $subtotal,
+    StripeGateway::META_TAX      => $taxAmount,
+    StripeGateway::META_TOTAL    => $total,
 );
 $sent = static function (Order $o, int $amount, string $key, int $refundedSoFar = 0) use ($gateway, $http, $orders) {
     $orders->refundedSoFar[$o->getId()] = $refundedSoFar;

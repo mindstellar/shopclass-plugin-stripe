@@ -294,7 +294,7 @@ pin('a taxed session whose total is only the net is refused', array(Order::STATU
 $webhook(event('checkout.session.completed', $taxedSession, false, 'evt_tax'));
 pin('net plus tax settles the order at its own amount', array(Order::STATUS_PAID, $before + 100), array($status($taxed), Wallet::balance($buyer)));
 $stored = $orders::find($taxed->getId());
-pin('the tax is noted on the order', array('9.99 USD', '2.00 USD', '11.99 USD', 1199), array($stored->meta('vat_net'), $stored->meta('vat_amount'), $stored->meta('vat_total'), $stored->meta(StripeGateway::META_TOTAL)));
+pin('the tax is noted on the order', array('9.99 USD', '2.00 USD', '11.99 USD', 1199), array($stored->meta(StripeGateway::META_VAT_NET), $stored->meta(StripeGateway::META_VAT_AMOUNT), $stored->meta(StripeGateway::META_VAT_TOTAL), $stored->meta(StripeGateway::META_TOTAL)));
 $webhook(event('charge.refunded', array(
     'id' => 'ch_tax', 'object' => 'charge', 'amount' => 1199, 'amount_refunded' => 1199, 'currency' => 'usd',
     'refunded' => true, 'payment_intent' => 'pi_test_taxed', 'metadata' => array(),

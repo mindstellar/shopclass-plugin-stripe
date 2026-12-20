@@ -36,8 +36,25 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     /** Order meta key for the Stripe customer that paid, reused for the buyer's next checkout. */
     public const META_CUSTOMER = 'stripe_customer';
 
+    /** Order meta key for Stripe's net on a taxed payment, in minor units: the order's amount. */
+    public const META_SUBTOTAL = 'stripe_amount_subtotal';
+
+    /** Order meta key for the tax Stripe charged, in minor units. */
+    public const META_TAX = 'stripe_amount_tax';
+
     /** Order meta key for what Stripe charged in all, in minor units, tax included. */
     public const META_TOTAL = 'stripe_amount_total';
+
+    /** Order meta keys for the net, tax and total as text for the admin, such as "11.99 USD". */
+    public const META_VAT_NET    = 'vat_net';
+    public const META_VAT_AMOUNT = 'vat_amount';
+    public const META_VAT_TOTAL  = 'vat_total';
+
+    /** Order meta key for the business name the buyer gave at checkout. */
+    public const META_COMPANY = 'company';
+
+    /** Order meta key for the buyer's tax IDs, such as "eu_vat EE123456789". */
+    public const META_VAT_ID = 'vat_id';
 
     /** Order meta key set once a payment for an order already closed has been refunded. */
     public const META_CLOSED_REFUND = 'stripe_closed_refund';
@@ -393,7 +410,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
      */
     private function grossPart(Order $order, int $amount, int $minor): int|string
     {
-        $subtotal = $order->meta('stripe_amount_subtotal');
+        $subtotal = $order->meta(self::META_SUBTOTAL);
         $total    = $order->meta(self::META_TOTAL);
         if ($subtotal === null && $total === null) {
             return $minor;
@@ -919,12 +936,12 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         $total    = (int) $session['amount_total'];
         $net      = $session['metadata']['tax'] === 'inclusive' ? $subtotal - $tax : $subtotal;
 
-        $this->note($orderId, 'stripe_amount_subtotal', $subtotal);
-        $this->note($orderId, 'stripe_amount_tax', $tax);
+        $this->note($orderId, self::META_SUBTOTAL, $subtotal);
+        $this->note($orderId, self::META_TAX, $tax);
         $this->note($orderId, self::META_TOTAL, $total);
-        $this->note($orderId, 'vat_net', self::format($net, $currency));
-        $this->note($orderId, 'vat_amount', self::format($tax, $currency));
-        $this->note($orderId, 'vat_total', self::format($total, $currency));
+        $this->note($orderId, self::META_VAT_NET, self::format($net, $currency));
+        $this->note($orderId, self::META_VAT_AMOUNT, self::format($tax, $currency));
+        $this->note($orderId, self::META_VAT_TOTAL, self::format($total, $currency));
     }
 
     /**
@@ -942,7 +959,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         }
         $company = trim((string) ($details['business_name'] ?? ''));
         if ($company !== '') {
-            $this->note($orderId, 'company', mb_substr($company, 0, 255));
+            $this->note($orderId, self::META_COMPANY, mb_substr($company, 0, 255));
         }
         $ids = array();
         foreach (is_array($details['tax_ids'] ?? null) ? $details['tax_ids'] : array() as $id) {
@@ -951,7 +968,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             }
         }
         if ($ids !== array()) {
-            $this->note($orderId, 'vat_id', mb_substr(implode(', ', $ids), 0, 255));
+            $this->note($orderId, self::META_VAT_ID, mb_substr(implode(', ', $ids), 0, 255));
         }
     }
 
