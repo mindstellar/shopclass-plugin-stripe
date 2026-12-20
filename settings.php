@@ -59,19 +59,27 @@ $webhook = static function (): void {
     echo '</ul><p>' . osc_esc_html(__('Then copy the endpoint\'s signing secret into the webhook secret field for the same mode.', 'stripe')) . '</p>';
 };
 
+$warning = static function (string $text, string $url, string $label, bool $newTab = false): void {
+    echo '<div class="flashmessage flashmessage-warning" role="status">'
+        . osc_esc_html($text)
+        . ' <a href="' . osc_esc_html($url) . '"' . ($newTab ? ' target="_blank" rel="noopener"' : '') . '>'
+        . osc_esc_html($label) . '</a></div>';
+};
+
 // Core 7.1 and later issue their own numbered invoices; one payment should not get two.
-$invoiceWarning = static function (): void {
+$invoiceWarning = static function () use ($warning): void {
     if (!(bool) osc_settings_value(Plugin::PAGE, 'invoices') || !class_exists('mindstellar\\billing\\Invoices') || !\mindstellar\billing\Invoices::enabled()) {
         return;
     }
-    echo '<div class="flashmessage flashmessage-warning" role="status">'
-        . osc_esc_html(__('Shopclass also issues numbered invoices, so each buyer gets two invoices for one payment. Turn off "Issue numbered invoices" in the billing settings, or turn off Stripe invoices here.', 'stripe'))
-        . ' <a href="' . osc_esc_html(osc_admin_base_url(true) . '?page=settings&action=billing') . '">'
-        . osc_esc_html(__('Billing settings', 'stripe')) . '</a></div>';
+    $warning(
+        __('Shopclass also issues numbered invoices, so each buyer gets two invoices for one payment. Turn off "Issue numbered invoices" in the billing settings, or turn off Stripe invoices here.', 'stripe'),
+        osc_admin_base_url(true) . '?page=settings&action=billing',
+        __('Billing settings', 'stripe')
+    );
 };
 
 // Asked only while Stripe Tax is on, so the page does not call Stripe for owners who do not use it.
-$taxStatus = static function (): void {
+$taxStatus = static function () use ($warning): void {
     if (!(bool) osc_settings_value(Plugin::PAGE, 'automatic_tax')) {
         return;
     }
@@ -79,10 +87,12 @@ $taxStatus = static function (): void {
     if ($gateway->taxReady() !== false) {
         return;
     }
-    echo '<div class="flashmessage flashmessage-warning" role="status">'
-        . osc_esc_html(__('Stripe Tax is not set up in your Stripe account yet, so no tax is added at checkout. Add your business address and tax registrations in the Stripe dashboard.', 'stripe'))
-        . ' <a href="' . osc_esc_html($gateway->taxSettingsUrl()) . '" target="_blank" rel="noopener">'
-        . osc_esc_html(__('Stripe Tax settings', 'stripe')) . '</a></div>';
+    $warning(
+        __('Stripe Tax is not set up in your Stripe account yet, so no tax is added at checkout. Add your business address and tax registrations in the Stripe dashboard.', 'stripe'),
+        $gateway->taxSettingsUrl(),
+        __('Stripe Tax settings', 'stripe'),
+        true
+    );
 };
 
 return array(
