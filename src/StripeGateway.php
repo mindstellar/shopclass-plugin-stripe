@@ -291,7 +291,8 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         if ($this->config->companyDetails) {
             $params['billing_address_collection'] = 'required';
             $params['tax_id_collection']          = array('enabled' => 'true') + ($this->config->taxIdRequired ? array('required' => 'if_supported') : array());
-            $params['name_collection']            = array('business' => array('enabled' => 'true'));
+            // Stripe makes the business name required unless told otherwise; a private buyer must still be able to pay.
+            $params['name_collection']            = array('business' => array('enabled' => 'true', 'optional' => 'true'));
         }
 
         return $params;

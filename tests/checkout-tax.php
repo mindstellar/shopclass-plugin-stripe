@@ -69,7 +69,7 @@ harness_section('company details');
 $p = $checkout(array('company' => true));
 pin('a billing address is required', 'required', $p['billing_address_collection'] ?? null);
 pin('a tax ID can be given', array('enabled' => 'true'), $p['tax_id_collection'] ?? null);
-pin('and the business name', array('business' => array('enabled' => 'true')), $p['name_collection'] ?? null);
+pin('and the business name, optional for a private buyer', array('business' => array('enabled' => 'true', 'optional' => 'true')), $p['name_collection'] ?? null);
 $p = $checkout(array('company' => true, 'tax_id' => true));
 pin('a tax ID can be made required', array('enabled' => 'true', 'required' => 'if_supported'), $p['tax_id_collection'] ?? null);
 
