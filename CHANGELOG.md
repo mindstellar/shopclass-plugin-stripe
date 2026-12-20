@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-beta.1
+
+### New
+- Stripe Tax: Stripe adds VAT or sales tax at checkout. Settings show if Stripe Tax is set up in your Stripe account.
+- Stripe invoices: the buyer gets a Stripe invoice with a PDF.
+- Buyers can give a company name and a VAT number. Stripe checks the VAT number.
+- The admin order page shows the company, VAT number, VAT check, net, VAT and total. Needs Shopclass 7.2.0.beta7 or later.
+- A signed-in buyer's Stripe details are filled in on the next payment.
+
+### Changed
+- A part refund of a taxed order also refunds the matching part of the tax.
+- Payment events are read again from Stripe before the order changes.
+
 ## 0.2.1
 
 ### Changed
