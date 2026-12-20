@@ -394,17 +394,12 @@ final class Plugin
             // Noted as "type value"; the admin needs only the number.
             $vat[] = str_contains($id, ' ') ? substr($id, strpos($id, ' ') + 1) : $id;
         }
-        $checks = array(
-            'verified'    => __('Verified', 'stripe'),
-            'unverified'  => __('Not verified', 'stripe'),
-            'pending'     => __('Checking', 'stripe'),
-            'unavailable' => __('Not available', 'stripe'),
-        );
+        $check = VatCheck::label($text(StripeGateway::META_VAT_STATUS));
         $found = array(
             array(__('Company', 'stripe'), $text(StripeGateway::META_COMPANY)),
             array(__('VAT number', 'stripe'), implode(', ', $vat)),
-            array(__('VAT check', 'stripe'), $vat !== array() ? ($checks[$text(StripeGateway::META_VAT_STATUS)] ?? '') : ''),
-            array(__('Net', 'stripe'), $text(StripeGateway::META_VAT_NET)),
+            array(__('VAT check', 'stripe'), $vat !== array() ? (string) $check : ''),
+            array(_x('Net', 'amount before VAT', 'stripe'), $text(StripeGateway::META_VAT_NET)),
             array(__('VAT', 'stripe'), $text(StripeGateway::META_VAT_AMOUNT)),
             array(__('Total', 'stripe'), $text(StripeGateway::META_VAT_TOTAL)),
         );

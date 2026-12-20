@@ -36,11 +36,14 @@ pin('a Stripe order with VAT data adds its rows after the others', array(
 ), Plugin::orderDetails($kept, $full));
 
 $labels = array();
-foreach (array('verified' => 'Verified', 'pending' => 'Checking', 'unavailable' => 'Not available') as $code => $label) {
+foreach (array('verified' => 'Verified', 'pending' => 'Pending', 'unavailable' => 'Not available') as $code => $label) {
     $o        = new Order(9, 7, 'stripe', 'pi_9', 9_990_000, 'USD', 0, Order::STATUS_PAID, array(StripeGateway::META_VAT_ID => 'eu_vat DE1', StripeGateway::META_VAT_STATUS => $code), '2026-01-01 00:00:00');
     $labels[] = Plugin::orderDetails(array(), $o)[1]['value'] ?? null;
 }
-pin('each check has its own words', array('Verified', 'Checking', 'Not available'), $labels);
+pin('each check has its own words', array('Verified', 'Pending', 'Not available'), $labels);
+
+$odd  = new Order(12, 7, 'stripe', 'pi_12', 9_990_000, 'USD', 0, Order::STATUS_PAID, array(StripeGateway::META_VAT_ID => 'eu_vat DE1', StripeGateway::META_VAT_STATUS => 'mystery'), '2026-01-01 00:00:00');
+pin('an unknown check adds no VAT check row', array('VAT number'), array_column(Plugin::orderDetails(array(), $odd), 'label'));
 
 $bare = new Order(10, 7, 'stripe', 'pi_10', 9_990_000, 'USD', 0, Order::STATUS_PAID, array(StripeGateway::META_VAT_STATUS => 'verified'), '2026-01-01 00:00:00');
 pin('a Stripe order without VAT data adds nothing', $kept, Plugin::orderDetails($kept, $bare));
