@@ -62,6 +62,13 @@ interface OrderStore
     public function refunded(int $orderId): int;
 
     /**
+     * Whether the order holds a tax line, also one for tax already in the prices.
+     *
+     * @throws \Throwable when the lines cannot be read
+     */
+    public function hasTaxLine(int $orderId): bool;
+
+    /**
      * The Stripe customer saved on the account's newest Stripe order paid in this mode. A guest
      * gets none: anyone can type an e-mail, and reuse would show that customer's saved details.
      */

@@ -144,6 +144,10 @@ $throwing = new class () implements \mindstellar\stripe\OrderStore {
     {
         return 0;
     }
+    public function hasTaxLine(int $orderId): bool
+    {
+        return false;
+    }
 };
 $http  = new FakeHttp();
 $order = $throwing->inner->add();

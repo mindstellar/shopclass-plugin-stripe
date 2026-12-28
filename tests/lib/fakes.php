@@ -155,6 +155,18 @@ final class MemoryOrders implements OrderStore
         return $this->refundedSoFar[$orderId] ?? 0;
     }
 
+    /** @var array<int,bool> orders with a core tax line; null makes the lookup throw */
+    public ?array $taxLines = array();
+
+    public function hasTaxLine(int $orderId): bool
+    {
+        if ($this->taxLines === null) {
+            throw new RuntimeException('database is down');
+        }
+
+        return $this->taxLines[$orderId] ?? false;
+    }
+
     /** As CoreOrderStore: the account's orders, newest first; a guest gets none. */
     public function lastCustomer(Order $order, bool $live): ?string
     {

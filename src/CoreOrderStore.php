@@ -102,6 +102,13 @@ final class CoreOrderStore implements OrderStore
         return class_exists('mindstellar\\billing\\DocumentStore') ? \mindstellar\billing\DocumentStore::refundedTotal($orderId) : 0;
     }
 
+    public function hasTaxLine(int $orderId): bool
+    {
+        // Order lines came with goods orders in Shopclass 7.1.
+        return class_exists('mindstellar\\billing\\OrderLineStore')
+            && in_array('tax', array_column(\mindstellar\billing\OrderLineStore::ofOrder($orderId), 'kind'), true);
+    }
+
     public function buyerEmail(int $userId): ?string
     {
         $user  = osc_db_table(DB_TABLE_PREFIX . 't_user')->where('pk_i_id', $userId)->first();

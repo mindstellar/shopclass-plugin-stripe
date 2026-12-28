@@ -301,6 +301,37 @@ $webhook(event('charge.refunded', array(
 ), false, 'evt_tax_refund'));
 pin('a full refund of the gross refunds it', array(Order::STATUS_REFUNDED, $before), array($status($taxed), Wallet::balance($buyer)));
 
+harness_section('Stripe Tax and an order core already taxed');
+
+if (class_exists('mindstellar\\billing\\OrderLineStore')) {
+    $withLines = static function (array $lines) use ($orders, $buyer): Order {
+        $o = $orders::create($buyer, StripeGateway::ID, 9_990_000, 'USD', 0, array('_kind' => 'goods', '_label' => 'Linen tee'));
+        \mindstellar\billing\OrderLineStore::add($o->getId(), $lines);
+
+        return $o;
+    };
+    $item     = array('kind' => 'item', 'title' => 'Linen tee', 'unit' => 8_325_000, 'amount' => 8_325_000);
+    $onTop    = $withLines(array($item, array('kind' => 'tax', 'title' => 'VAT 20%', 'unit' => 1_665_000, 'amount' => 1_665_000)));
+    $included = $withLines(array(array('unit' => 9_990_000, 'amount' => 9_990_000) + $item, array('kind' => 'tax', 'title' => 'VAT 20%', 'unit' => 1_665_000, 'amount' => 0, 'meta' => array('included' => true))));
+    $untaxed  = $withLines(array(array('unit' => 9_990_000, 'amount' => 9_990_000) + $item));
+    $taxOn    = new StripeGateway(fake_config(array('tax' => true)), $http, $store);
+    $asks     = static function (Order $o) use ($taxOn, $http): bool {
+        $http->on('POST', 'checkout/sessions', 200, session($o));
+        $taxOn->createCheckout($o);
+
+        return isset($http->lastParams()['automatic_tax']);
+    };
+    pin('Stripe Tax is left out for tax on top and for tax in the price', array(false, false), array($asks($onTop), $asks($included)));
+    pin('and asked for on goods without tax and on a credit package', array(true, true), array($asks($untaxed), $asks($newOrder())));
+    $webhook(event('checkout.session.completed', session($onTop), false, 'evt_core_tax'));
+    pin('the order\'s own amount settles it', Order::STATUS_PAID, $status($onTop));
+
+    pin('core itself adds no cart tax', false, Plugins::hasHook('cart_tax_lines'));
+    Plugins::addHook('cart_tax_lines', static function (\mindstellar\billing\event\CartTaxLines $event): void {
+    });
+    pin('a plugin that does is seen', true, Plugins::hasHook('cart_tax_lines'));
+}
+
 harness_section('the Stripe customer of a returning buyer');
 
 $noted = static function (bool $live, string $customer) use ($newOrder, $store): Order {

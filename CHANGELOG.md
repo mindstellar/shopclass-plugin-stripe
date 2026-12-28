@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1
+
+Stripe Tax no longer taxes a shop order that already has tax.
+
+### Fixed
+- Stripe Tax skips orders another plugin, such as Tax, has already taxed. Buyers could pay tax twice.
+
+### New
+- The settings page says so when Stripe Tax is on and another plugin can add tax to shop orders.
+
 ## 0.3.0
 
 ### New

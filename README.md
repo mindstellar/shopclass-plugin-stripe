@@ -57,6 +57,7 @@ Saved keys are never shown again. Leave a key box blank to keep it.
 - Test with Stripe's [test cards](https://docs.stripe.com/testing), such as `4242 4242 4242 4242`.
 - Live mode needs the webhook secret. In test mode it is optional, so a local site Stripe cannot reach still works.
 - A partial refund made in the Stripe dashboard changes nothing on the site. Use **Refund part** instead.
+- Stripe Tax skips a shop order that already has a tax line, such as one from the Tax plugin. Its buyer pays the order's amount.
 - Several sites can share one Stripe account. Each site ignores events tagged for other sites. Give each its own webhook endpoint.
 - Keys, mode and site id are preferences in the `stripe` section. Order references are kept in order meta. No table of its own.
 

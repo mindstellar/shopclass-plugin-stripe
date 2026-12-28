@@ -189,8 +189,9 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             return $this->checkoutFailed($order, 'amount cannot be charged in ' . $currency);
         }
 
-        $meta = array('order_id' => (string) $order->getId(), 'site' => $this->config->siteId);
-        if ($this->config->automaticTax) {
+        $stripeTax = $this->config->automaticTax && !$this->taxedByCore($order);
+        $meta      = array('order_id' => (string) $order->getId(), 'site' => $this->config->siteId);
+        if ($stripeTax) {
             // Read back when the payment is checked: Stripe's total holds the tax or adds it.
             $meta['tax'] = $this->config->taxBehavior;
         }
@@ -215,7 +216,7 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             'cancel_url'          => $this->cancelUrlFor($order),
         );
         $email    = Plugin::buyerEmail($order, $this->orders);
-        $customer = $this->usesCustomers() ? $this->customerFor($order) : null;
+        $customer = $this->usesCustomers($stripeTax) ? $this->customerFor($order) : null;
         if ($customer !== null) {
             // Stripe refuses customer_email next to customer; the customer has one.
             $params['customer']        = $customer;
@@ -224,12 +225,12 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
             if ($email !== null) {
                 $params['customer_email'] = $email;
             }
-            if ($this->usesCustomers()) {
+            if ($this->usesCustomers($stripeTax)) {
                 $params['customer_creation'] = 'always';
             }
         }
-        $params += $this->taxParams();
-        if ($this->config->automaticTax) {
+        $params += $this->taxParams($stripeTax);
+        if ($stripeTax) {
             $params['line_items'][0]['price_data']['tax_behavior'] = $this->config->taxBehavior;
             if ($this->config->taxCode !== '') {
                 $params['line_items'][0]['price_data']['product_data']['tax_code'] = $this->config->taxCode;
@@ -237,6 +238,10 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
         }
 
         $key = 'checkout-' . $this->config->siteId . '-' . $order->getId();
+        if ($this->config->automaticTax && !$stripeTax) {
+            // Stripe refuses a key sent again with other parameters, and 0.3.0 may have used the plain one.
+            $key .= '-taxed';
+        }
         try {
             try {
                 $session = $this->api->createCheckoutSession($params, $key);
@@ -275,13 +280,34 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     }
 
     /**
-     * Whether checkouts keep a Stripe customer, so invoices and company details stay on one record.
+     * Whether the order already holds its tax. An order whose lines cannot be read counts as taxed:
+     * the buyer then pays the order's amount and never tax twice.
+     *
+     * @param Order $order
      *
      * @return bool
      */
-    private function usesCustomers(): bool
+    private function taxedByCore(Order $order): bool
     {
-        return $this->config->invoices || $this->config->automaticTax || $this->config->companyDetails;
+        try {
+            return $this->orders->hasTaxLine($order->getId());
+        } catch (Throwable $e) {
+            error_log('Stripe: could not read the lines of order #' . $order->getId() . ', so Stripe Tax is left out: ' . self::short($e->getMessage()));
+
+            return true;
+        }
+    }
+
+    /**
+     * Whether checkouts keep a Stripe customer, so invoices and company details stay on one record.
+     *
+     * @param bool $stripeTax Stripe works out the tax of this order
+     *
+     * @return bool
+     */
+    private function usesCustomers(bool $stripeTax): bool
+    {
+        return $this->config->invoices || $stripeTax || $this->config->companyDetails;
     }
 
     /**
@@ -305,15 +331,17 @@ final class StripeGateway implements Refunds, DashboardLinkGateway, Guests
     /**
      * Checkout parameters for the invoice, tax and company details settings. None while all are off.
      *
+     * @param bool $stripeTax Stripe works out the tax of this order
+     *
      * @return array<string,mixed>
      */
-    private function taxParams(): array
+    private function taxParams(bool $stripeTax): array
     {
         $params = array();
         if ($this->config->invoices) {
             $params['invoice_creation'] = array('enabled' => 'true');
         }
-        if ($this->config->automaticTax) {
+        if ($stripeTax) {
             $params['automatic_tax'] = array('enabled' => 'true');
         }
         if ($this->config->companyDetails) {

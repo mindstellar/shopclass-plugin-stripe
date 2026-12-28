@@ -78,6 +78,18 @@ $invoiceWarning = static function () use ($warning): void {
     );
 };
 
+// Any plugin that adds tax to the cart does it on core's cart_tax_lines, from Shopclass 7.1.
+$cartTaxWarning = static function () use ($warning): void {
+    if (!(bool) osc_settings_value(Plugin::PAGE, 'automatic_tax') || !Plugins::hasHook('cart_tax_lines')) {
+        return;
+    }
+    $warning(
+        __('Another plugin can add tax to shop orders. Stripe Tax skips the orders it taxes, so nobody pays tax twice.', 'stripe'),
+        osc_admin_base_url(true) . '?page=plugins',
+        __('Plugins', 'stripe')
+    );
+};
+
 // Asked only while Stripe Tax is on, so the page does not call Stripe for owners who do not use it.
 $taxStatus = static function () use ($warning): void {
     if (!(bool) osc_settings_value(Plugin::PAGE, 'automatic_tax')) {
@@ -194,6 +206,12 @@ return array(
                     'name'   => 'tax_status',
                     'label'  => '',
                     'render' => $taxStatus,
+                ),
+                array(
+                    'type'   => 'custom',
+                    'name'   => 'cart_tax_warning',
+                    'label'  => '',
+                    'render' => $cartTaxWarning,
                 ),
                 array(
                     'type'    => 'radio',

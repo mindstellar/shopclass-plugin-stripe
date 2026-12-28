@@ -56,6 +56,22 @@ function osc_settings_page_url($page)
     return 'https://example.test/oc-admin/?page=plugins&action=renderplugin&id=' . $page;
 }
 
+function osc_admin_base_url($withIndex = false)
+{
+    return 'https://example.test/oc-admin/index.php';
+}
+function osc_esc_html($s)
+{
+    return htmlspecialchars((string) $s, ENT_QUOTES);
+}
+class Plugins
+{
+    public static function hasHook($hook)
+    {
+        return !empty($GLOBALS['__filters'][$hook]);
+    }
+}
+
 require __DIR__ . '/../index.php';
 
 use mindstellar\stripe\Plugin;
@@ -76,7 +92,7 @@ $names = array();
 foreach ($GLOBALS['__settings']['stripe']['groups'] as $group) {
     $names = array_merge($names, array_column($group['fields'], 'name'));
 }
-pin('its fields', array('mode', 'test_secret_key', 'test_webhook_secret', 'live_secret_key', 'live_webhook_secret', 'webhook_info', 'name', 'currencies', 'invoices', 'invoice_warning', 'automatic_tax', 'tax_status', 'tax_behavior', 'tax_code', 'company_details', 'tax_id_required'), $names);
+pin('its fields', array('mode', 'test_secret_key', 'test_webhook_secret', 'live_secret_key', 'live_webhook_secret', 'webhook_info', 'name', 'currencies', 'invoices', 'invoice_warning', 'automatic_tax', 'tax_status', 'cart_tax_warning', 'tax_behavior', 'tax_code', 'company_details', 'tax_id_required'), $names);
 $secrets = array_filter($GLOBALS['__settings']['stripe']['groups'][0]['fields'], static fn ($f) => $f['type'] === 'secret');
 check('every secret is masked, so it is never drawn back', array_filter($secrets, static fn ($f) => empty($f['masked'])) === array());
 check('and a blank box keeps the stored one', array_filter($secrets, static fn ($f) => ($f['persist'])('') !== null) === array());
@@ -113,6 +129,22 @@ if (class_exists(\mindstellar\billing\event\PaymentKeysMissing::class)) {
     $GLOBALS['__billing'] = false;
     pin('billing off adds nothing', array(), $missing(array()));
 }
+
+harness_section('the warning about tax from two sides');
+
+$fields  = array_column($GLOBALS['__settings']['stripe']['groups'][3]['fields'], null, 'name');
+$warning = static function (bool $stripeTax, array $listeners) use ($fields): string {
+    $GLOBALS['__keys']                    = array('automatic_tax' => $stripeTax);
+    $GLOBALS['__filters']['cart_tax_lines'] = $listeners;
+    ob_start();
+    $fields['cart_tax_warning']['render']();
+
+    return (string) ob_get_clean();
+};
+check('shown while Stripe Tax is on and a plugin adds cart tax, with a link', str_contains($warning(true, array('strlen')), 'Stripe Tax skips the orders it taxes') && str_contains($warning(true, array('strlen')), 'href="https://example.test/oc-admin/index.php?page=plugins"'));
+pin('not when no plugin adds cart tax', '', $warning(true, array()));
+pin('not while Stripe Tax is off', '', $warning(false, array('strlen')));
+
 check('job types are namespaced', preg_match('/^[a-z0-9_]+\.[a-z0-9_.]+$/', Plugin::JOB_EVENT) && preg_match('/^[a-z0-9_]+\.[a-z0-9_.]+$/', Plugin::JOB_RECONCILE));
 
 exit(harness_result());
